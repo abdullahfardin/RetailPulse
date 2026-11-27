@@ -137,10 +137,10 @@ function renderTrendChart(labels, revenue, orders) {
     trendChartInstance.destroy();
   }
 
-  // Create subtle gradient for warm creamy look
+  // Create radiant electric gradient for vibrant look
   const gradient = ctx.createLinearGradient(0, 0, 0, 260);
-  gradient.addColorStop(0, 'rgba(140, 83, 43, 0.18)');
-  gradient.addColorStop(1, 'rgba(140, 83, 43, 0.00)');
+  gradient.addColorStop(0, 'rgba(99, 102, 241, 0.28)');
+  gradient.addColorStop(1, 'rgba(236, 72, 153, 0.02)');
 
   trendChartInstance = new Chart(ctx, {
     type: 'line',
@@ -150,7 +150,7 @@ function renderTrendChart(labels, revenue, orders) {
         {
           label: 'Revenue (৳)',
           data: revenue,
-          borderColor: '#8C532B',
+          borderColor: '#6366F1',
           backgroundColor: gradient,
           fill: true,
           tension: 0.38,
@@ -158,15 +158,15 @@ function renderTrendChart(labels, revenue, orders) {
           yAxisID: 'y',
           pointRadius: 4,
           pointHoverRadius: 6,
-          pointBackgroundColor: '#8C532B',
+          pointBackgroundColor: '#6366F1',
           pointBorderColor: '#FFFFFF',
           pointBorderWidth: 2
         },
         {
           label: 'Transaction Count',
           data: orders,
-          borderColor: '#3D6B48',
-          backgroundColor: '#3D6B48',
+          borderColor: '#06B6D4',
+          backgroundColor: '#06B6D4',
           borderDash: [5, 4],
           borderWidth: 2,
           tension: 0.25,
@@ -192,7 +192,7 @@ function renderTrendChart(labels, revenue, orders) {
           }
         },
         tooltip: {
-          backgroundColor: '#2A221B',
+          backgroundColor: '#0F172A',
           titleFont: { family: "'Plus Jakarta Sans', sans-serif", size: 12 },
           bodyFont: { family: "'JetBrains Mono', monospace", size: 11 },
           padding: 10,
@@ -201,19 +201,19 @@ function renderTrendChart(labels, revenue, orders) {
       },
       scales: {
         x: {
-          grid: { color: '#F3EDE4' },
-          ticks: { font: { family: "'Plus Jakarta Sans', sans-serif", size: 11 }, color: '#82756A' }
+          grid: { color: '#F1F5F9' },
+          ticks: { font: { family: "'Plus Jakarta Sans', sans-serif", size: 11 }, color: '#64748B' }
         },
         y: {
           type: 'linear',
           display: true,
           position: 'left',
-          grid: { color: '#F3EDE4' },
-          title: { display: true, text: 'Revenue (৳)', color: '#82756A', font: { weight: '600', size: 11 } },
+          grid: { color: '#F1F5F9' },
+          title: { display: true, text: 'Revenue (৳)', color: '#64748B', font: { weight: '600', size: 11 } },
           ticks: {
             callback: value => '৳' + value,
             font: { family: "'JetBrains Mono', monospace", size: 11 },
-            color: '#82756A'
+            color: '#64748B'
           }
         },
         y1: {
@@ -221,8 +221,8 @@ function renderTrendChart(labels, revenue, orders) {
           display: true,
           position: 'right',
           grid: { drawOnChartArea: false },
-          title: { display: true, text: 'Orders', color: '#82756A', font: { weight: '600', size: 11 } },
-          ticks: { stepSize: 1, font: { family: "'JetBrains Mono', monospace", size: 11 }, color: '#82756A' }
+          title: { display: true, text: 'Orders', color: '#64748B', font: { weight: '600', size: 11 } },
+          ticks: { stepSize: 1, font: { family: "'JetBrains Mono', monospace", size: 11 }, color: '#64748B' }
         }
       }
     }
@@ -252,10 +252,10 @@ function renderCategoryChart(categories) {
   const labels = categories.map(c => c.category);
   const data = categories.map(c => c.total_units);
 
-  // Warm Creamy Palette
+  // Radiant Vibrant Multi-Color Palette
   const colors = [
-    '#8C532B', '#D4A373', '#3D6B48', '#B87524', '#3F638A',
-    '#A26744', '#70584B', '#B5A89D'
+    '#6366F1', '#EC4899', '#06B6D4', '#10B981', '#F59E0B',
+    '#8B5CF6', '#F43F5E', '#14B8A6'
   ];
 
   categoryChartInstance = new Chart(ctx, {
@@ -285,7 +285,7 @@ function renderCategoryChart(categories) {
           }
         },
         tooltip: {
-          backgroundColor: '#2A221B',
+          backgroundColor: '#0F172A',
           bodyFont: { family: "'JetBrains Mono', monospace", size: 11 },
           padding: 10,
           cornerRadius: 8
