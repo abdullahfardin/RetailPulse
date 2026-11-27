@@ -4,147 +4,165 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>RetailPulse - Sign In & Registration</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=DM+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="/css/style.css">
 </head>
-<body>
-  <div class="auth-container">
-    <div class="auth-card">
-      <!-- Animated Lofi Illustration -->
-      <div class="lofi-illustration text-center mb-2">
-        <svg width="84" height="84" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" class="lofi-float-anim">
-          <!-- Cozy Lofi Coffee Cup & Saucer -->
-          <ellipse cx="50" cy="78" rx="30" ry="6" fill="#EEF2FF"/>
-          <path d="M30 46 C30 74 70 74 70 46 Z" fill="#FFFFFF" stroke="#6366F1" stroke-width="3" stroke-linejoin="round"/>
-          <path d="M70 51 C78 51 83 56 83 62 C83 68 77 72 69 70" stroke="#6366F1" stroke-width="3" stroke-linecap="round"/>
-          <line x1="26" y1="46" x2="74" y2="46" stroke="#6366F1" stroke-width="3.5" stroke-linecap="round"/>
-          <path d="M35 52 Q50 56 65 52" stroke="#C7D2FE" stroke-width="2" stroke-linecap="round"/>
-          <!-- Animated Rising Steam -->
-          <path d="M42 38 C40 31 46 27 43 19" stroke="#EC4899" stroke-width="2.5" stroke-linecap="round">
-            <animate attributeName="d" values="M42 38 C40 31 46 27 43 19; M42 36 C45 29 39 24 43 16; M42 38 C40 31 46 27 43 19" dur="3s" repeatCount="indefinite"/>
-            <animate attributeName="opacity" values="0.3;0.9;0.3" dur="3s" repeatCount="indefinite"/>
-          </path>
-          <path d="M52 38 C54 30 48 25 51 17" stroke="#8B5CF6" stroke-width="2.5" stroke-linecap="round">
-            <animate attributeName="d" values="M52 38 C54 30 48 25 51 17; M52 36 C50 27 55 23 51 15; M52 38 C54 30 48 25 51 17" dur="3.6s" repeatCount="indefinite"/>
-            <animate attributeName="opacity" values="0.4;1;0.4" dur="3.6s" repeatCount="indefinite"/>
-          </path>
-          <path d="M60 38 C58 31 64 27 61 20" stroke="#06B6D4" stroke-width="2.5" stroke-linecap="round">
-            <animate attributeName="d" values="M60 38 C58 31 64 27 61 20; M60 36 C63 29 57 25 61 18; M60 38 C58 31 64 27 61 20" dur="2.9s" repeatCount="indefinite"/>
-            <animate attributeName="opacity" values="0.2;0.8;0.2" dur="2.9s" repeatCount="indefinite"/>
-          </path>
-          <!-- Sparkles -->
-          <polygon points="22,25 24,20 29,22 24,24 22,29 20,24 15,22 20,20" fill="#EC4899" class="lofi-sparkle-1"/>
-          <polygon points="78,24 80,20 84,22 80,24 78,28 76,24 72,22 76,20" fill="#6366F1" class="lofi-sparkle-2"/>
-        </svg>
+<body class="page-auth">
+  <div class="auth-split">
+    <!-- Brand / story panel -->
+    <section class="auth-art">
+      <div class="rp-shapes" aria-hidden="true">
+        <span class="rp-shape circle" style="width:120px;height:120px;right:-30px;top:70px;background:var(--c-orange);--rot:0deg;"></span>
+        <span class="rp-shape square" style="width:64px;height:64px;right:22%;bottom:22%;background:var(--c-aqua);--rot:14deg;animation-delay:-2s;"></span>
+        <span class="rp-shape ring spin" style="width:90px;height:90px;left:-24px;bottom:110px;"></span>
+        <span class="rp-shape pill" style="width:110px;height:38px;right:10%;top:38%;background:var(--c-yellow);--rot:-12deg;animation-delay:-4s;"></span>
+        <span class="rp-shape tri" style="left:46%;top:16%;animation-delay:-1s;"></span>
       </div>
 
-      <div class="text-center mb-4">
-        <h3 class="fw-bold mb-1">RetailPulse</h3>
-        <p class="text-muted small mb-0">Minimal Retail Billing, Demand Forecasting & Inventory Intelligence</p>
+      <div class="d-flex align-items-center gap-2" style="position:relative;z-index:2;">
+        <div class="rp-logo"><span></span><span></span><span></span><span></span></div>
+        <span class="rp-wordmark">Retail<em>Pulse</em></span>
       </div>
 
-      <!-- Quick Demo Access Banner -->
-      <div class="alert py-2 px-3 mb-3 d-flex align-items-center justify-content-between shadow-sm" style="background: linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%); border: 1px solid #C7D2FE; border-left: 4px solid var(--rp-primary) !important; border-radius: 12px;">
-        <div>
-          <small class="d-block fw-bold text-dark"><i class="bi bi-shield-check text-success me-1"></i> Live Assessment Demo</small>
-          <small class="text-muted font-monospace">owner@retailpulse.com</small>
+      <div>
+        <h1 class="mb-4">
+          <span class="w a">Sell.</span><br>
+          <span class="w b">Stock.</span><br>
+          <span class="w c">Forecast.</span>
+        </h1>
+        <p class="lead-copy mb-0">
+          One bright counter for your shop — fast billing, live inventory, demand forecasts and an AI assistant that actually knows your shelves.
+        </p>
+      </div>
+
+      <div class="ticker" aria-hidden="true">
+        <div class="ticker-track">
+          <span style="--dot:var(--c-aqua)">ACID-safe checkout</span>
+          <span style="--dot:var(--c-yellow)">Low-stock alerts</span>
+          <span style="--dot:var(--c-magenta)">7 / 14 / 30-day forecasts</span>
+          <span style="--dot:var(--c-blue)">Voice AI assistant</span>
+          <span style="--dot:var(--c-orange)">bKash · Card · Cash</span>
+          <span style="--dot:var(--c-aqua)">ACID-safe checkout</span>
+          <span style="--dot:var(--c-yellow)">Low-stock alerts</span>
+          <span style="--dot:var(--c-magenta)">7 / 14 / 30-day forecasts</span>
+          <span style="--dot:var(--c-blue)">Voice AI assistant</span>
+          <span style="--dot:var(--c-orange)">bKash · Card · Cash</span>
         </div>
-        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 py-1" id="btnFillDemo">
-          <i class="bi bi-lightning-charge me-1"></i> Quick Fill
-        </button>
       </div>
+    </section>
 
-      <!-- Alert for error messages -->
-      <div id="authAlert" class="alert alert-danger py-2 px-3 d-none mb-3" role="alert"></div>
+    <!-- Form panel -->
+    <section class="auth-container">
+      <div class="auth-card">
+        <div class="mb-4">
+          <h2 class="fw-bold mb-1" style="font-size:1.8rem;">Welcome back 👋</h2>
+          <p class="text-muted mb-0">Sign in to open your store, or register a new shop.</p>
+        </div>
 
-      <!-- Tabs Navigation -->
-      <ul class="nav auth-nav-tabs nav-justified mb-4" id="authTabs" role="tablist">
-        <li class="nav-item">
-          <button class="nav-link active" id="tab-login" data-bs-toggle="tab" data-bs-target="#pane-login" type="button">
-            Sign In
+        <!-- Quick Demo Access -->
+        <div class="demo-strip">
+          <div>
+            <small class="d-block fw-bold"><i class="bi bi-lightning-charge-fill me-1" style="color:var(--d-orange)"></i>Live demo account</small>
+            <small class="text-muted font-monospace">owner@retailpulse.com</small>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary px-3" id="btnFillDemo">
+            Quick Fill
           </button>
-        </li>
-        <li class="nav-item">
-          <button class="nav-link" id="tab-register" data-bs-toggle="tab" data-bs-target="#pane-register" type="button">
-            Register Shop
-          </button>
-        </li>
-      </ul>
-
-      <!-- Tab Content -->
-      <div class="tab-content">
-        <!-- Login Form -->
-        <div class="tab-pane fade show active" id="pane-login" role="tabpanel">
-          <form id="formLogin">
-            <div class="mb-3">
-              <label for="loginEmail" class="form-label small fw-semibold">Email Address</label>
-              <div class="input-group">
-                <span class="input-group-text"><i class="bi bi-envelope"></i></span>
-                <input type="email" class="form-control" id="loginEmail" placeholder="name@shop.com" required>
-              </div>
-            </div>
-            <div class="mb-3">
-              <label for="loginPassword" class="form-label small fw-semibold">Password</label>
-              <div class="input-group">
-                <span class="input-group-text"><i class="bi bi-lock"></i></span>
-                <input type="password" class="form-control" id="loginPassword" placeholder="••••••••" required>
-              </div>
-            </div>
-            <div class="d-grid mt-4">
-              <button type="submit" class="btn btn-primary py-2 shadow-sm" id="btnLoginSubmit">
-                <i class="bi bi-box-arrow-in-right me-1"></i> Sign In to Dashboard
-              </button>
-            </div>
-          </form>
         </div>
 
-        <!-- Register Form -->
-        <div class="tab-pane fade" id="pane-register" role="tabpanel">
-          <form id="formRegister">
-            <div class="mb-2">
-              <label for="regShopName" class="form-label small fw-semibold">Shop / Business Name</label>
-              <div class="input-group">
-                <span class="input-group-text"><i class="bi bi-shop"></i></span>
-                <input type="text" class="form-control" id="regShopName" placeholder="e.g. Modern Grocers" required>
+        <!-- Alert for error messages -->
+        <div id="authAlert" class="alert alert-danger py-2 px-3 d-none mb-3" role="alert"></div>
+
+        <!-- Tabs Navigation -->
+        <ul class="nav auth-nav-tabs mb-4" id="authTabs" role="tablist">
+          <li class="nav-item">
+            <button class="nav-link active" id="tab-login" data-bs-toggle="tab" data-bs-target="#pane-login" type="button">
+              Sign In
+            </button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" id="tab-register" data-bs-toggle="tab" data-bs-target="#pane-register" type="button">
+              Register Shop
+            </button>
+          </li>
+        </ul>
+
+        <!-- Tab Content -->
+        <div class="tab-content">
+          <!-- Login Form -->
+          <div class="tab-pane fade show active" id="pane-login" role="tabpanel">
+            <form id="formLogin">
+              <div class="mb-3">
+                <label for="loginEmail" class="form-label">Email address</label>
+                <div class="input-group">
+                  <span class="input-group-text"><i class="bi bi-envelope"></i></span>
+                  <input type="email" class="form-control" id="loginEmail" placeholder="name@shop.com" required>
+                </div>
               </div>
-            </div>
-            <div class="mb-2">
-              <label for="regName" class="form-label small fw-semibold">Owner Full Name</label>
-              <div class="input-group">
-                <span class="input-group-text"><i class="bi bi-person"></i></span>
-                <input type="text" class="form-control" id="regName" placeholder="e.g. Abdullah Akond" required>
+              <div class="mb-3">
+                <label for="loginPassword" class="form-label">Password</label>
+                <div class="input-group">
+                  <span class="input-group-text"><i class="bi bi-lock"></i></span>
+                  <input type="password" class="form-control" id="loginPassword" placeholder="••••••••" required>
+                </div>
               </div>
-            </div>
-            <div class="mb-2">
-              <label for="regEmail" class="form-label small fw-semibold">Email Address</label>
-              <div class="input-group">
-                <span class="input-group-text"><i class="bi bi-envelope"></i></span>
-                <input type="email" class="form-control" id="regEmail" placeholder="owner@store.com" required>
+              <div class="d-grid mt-4">
+                <button type="submit" class="btn btn-primary btn-rainbow py-2" id="btnLoginSubmit">
+                  <i class="bi bi-box-arrow-in-right me-1"></i> Sign In
+                </button>
               </div>
-            </div>
-            <div class="mb-3">
-              <label for="regPassword" class="form-label small fw-semibold">Password (min 6 characters)</label>
-              <div class="input-group">
-                <span class="input-group-text"><i class="bi bi-lock"></i></span>
-                <input type="password" class="form-control" id="regPassword" placeholder="••••••••" minlength="6" required>
+            </form>
+          </div>
+
+          <!-- Register Form -->
+          <div class="tab-pane fade" id="pane-register" role="tabpanel">
+            <form id="formRegister">
+              <div class="mb-2">
+                <label for="regShopName" class="form-label">Shop / business name</label>
+                <div class="input-group">
+                  <span class="input-group-text"><i class="bi bi-shop"></i></span>
+                  <input type="text" class="form-control" id="regShopName" placeholder="e.g. Modern Grocers" required>
+                </div>
               </div>
-            </div>
-            <div class="d-grid mt-3">
-              <button type="submit" class="btn btn-primary py-2 shadow-sm" id="btnRegisterSubmit">
-                <i class="bi bi-check2-circle me-1"></i> Create Account & Shop
-              </button>
-            </div>
-          </form>
+              <div class="mb-2">
+                <label for="regName" class="form-label">Owner full name</label>
+                <div class="input-group">
+                  <span class="input-group-text"><i class="bi bi-person"></i></span>
+                  <input type="text" class="form-control" id="regName" placeholder="e.g. Abdullah Akond" required>
+                </div>
+              </div>
+              <div class="mb-2">
+                <label for="regEmail" class="form-label">Email address</label>
+                <div class="input-group">
+                  <span class="input-group-text"><i class="bi bi-envelope"></i></span>
+                  <input type="email" class="form-control" id="regEmail" placeholder="owner@store.com" required>
+                </div>
+              </div>
+              <div class="mb-3">
+                <label for="regPassword" class="form-label">Password (min 6 characters)</label>
+                <div class="input-group">
+                  <span class="input-group-text"><i class="bi bi-lock"></i></span>
+                  <input type="password" class="form-control" id="regPassword" placeholder="••••••••" minlength="6" required>
+                </div>
+              </div>
+              <div class="d-grid mt-3">
+                <button type="submit" class="btn btn-primary btn-rainbow py-2" id="btnRegisterSubmit">
+                  <i class="bi bi-check2-circle me-1"></i> Create Account & Shop
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="text-center mt-4 pt-3" style="border-top:1.5px dashed var(--ink);">
+          <small class="text-muted">RetailPulse · DIU Capstone Project</small>
         </div>
       </div>
-
-      <div class="text-center mt-4 pt-2 border-top">
-        <small class="text-muted" style="font-size: 0.78rem;">
-          RetailPulse Capstone • Crafted with minimal creamy warmth
-        </small>
-      </div>
-    </div>
+    </section>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
