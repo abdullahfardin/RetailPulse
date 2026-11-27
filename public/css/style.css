@@ -86,52 +86,53 @@ body {
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background-color: #EEF2FF;
   background-image:
-    radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.30) 0px, transparent 48%),
-    radial-gradient(at 100% 0%, rgba(236, 72, 153, 0.28) 0px, transparent 46%),
-    radial-gradient(at 50% 25%, rgba(139, 92, 246, 0.22) 0px, transparent 48%),
-    radial-gradient(at 0% 75%, rgba(6, 182, 212, 0.28) 0px, transparent 48%),
-    radial-gradient(at 100% 75%, rgba(16, 185, 129, 0.26) 0px, transparent 46%),
-    radial-gradient(at 50% 100%, rgba(245, 158, 11, 0.22) 0px, transparent 48%),
+    radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.32) 0px, transparent 48%),
+    radial-gradient(at 100% 0%, rgba(236, 72, 153, 0.30) 0px, transparent 46%),
+    radial-gradient(at 50% 25%, rgba(139, 92, 246, 0.24) 0px, transparent 48%),
+    radial-gradient(at 0% 75%, rgba(6, 182, 212, 0.30) 0px, transparent 48%),
+    radial-gradient(at 100% 75%, rgba(16, 185, 129, 0.28) 0px, transparent 46%),
+    radial-gradient(at 50% 100%, rgba(245, 158, 11, 0.24) 0px, transparent 48%),
     linear-gradient(135deg, #EEF2FF 0%, #F5F3FF 20%, #FDF2F8 42%, #EFF6FF 68%, #ECFEFF 86%, #F0FDF4 100%);
+  background-size: 180% 180%;
   background-attachment: fixed;
-  background-repeat: no-repeat;
-  background-size: cover;
+  animation: bg-gradient-flow 22s ease-in-out infinite alternate;
   color: var(--rp-text-body);
   min-height: 100vh;
   letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
   position: relative;
+  overflow-x: hidden;
 }
 
-/* Ambient Background Aurora Orbs */
+/* Ambient Floating Aurora Orbs (Dynamic multi-directional drift) */
 body::before {
   content: '';
   position: fixed;
-  width: 650px;
-  height: 650px;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.24) 0%, rgba(236, 72, 153, 0.18) 45%, transparent 70%);
-  top: -150px;
-  left: -150px;
+  width: 720px;
+  height: 720px;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.32) 0%, rgba(236, 72, 153, 0.24) 45%, transparent 70%);
+  top: -140px;
+  left: -140px;
   border-radius: 50%;
-  filter: blur(65px);
+  filter: blur(70px);
   pointer-events: none;
   z-index: -1;
-  animation: lofi-float 12s ease-in-out infinite;
+  animation: aurora-drift-1 16s ease-in-out infinite alternate;
 }
 
 body::after {
   content: '';
   position: fixed;
-  width: 620px;
-  height: 620px;
-  background: radial-gradient(circle, rgba(6, 182, 212, 0.24) 0%, rgba(16, 185, 129, 0.20) 45%, transparent 70%);
-  bottom: -150px;
-  right: -150px;
+  width: 700px;
+  height: 700px;
+  background: radial-gradient(circle, rgba(6, 182, 212, 0.30) 0%, rgba(16, 185, 129, 0.24) 45%, transparent 70%);
+  bottom: -140px;
+  right: -140px;
   border-radius: 50%;
-  filter: blur(65px);
+  filter: blur(70px);
   pointer-events: none;
   z-index: -1;
-  animation: lofi-float 15s ease-in-out infinite reverse;
+  animation: aurora-drift-2 20s ease-in-out infinite alternate;
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -157,6 +158,53 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* ================= Animations & Micro-Interactions ================= */
+@keyframes bg-gradient-flow {
+  0% {
+    background-position: 0% 25%;
+  }
+  50% {
+    background-position: 100% 75%;
+  }
+  100% {
+    background-position: 25% 100%;
+  }
+}
+
+@keyframes aurora-drift-1 {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  33% {
+    transform: translate3d(150px, 100px, 0) scale(1.18) rotate(45deg);
+  }
+  66% {
+    transform: translate3d(-70px, 170px, 0) scale(0.92) rotate(90deg);
+  }
+  100% {
+    transform: translate3d(190px, 50px, 0) scale(1.14) rotate(135deg);
+  }
+}
+
+@keyframes aurora-drift-2 {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+  33% {
+    transform: translate3d(-160px, -90px, 0) scale(1.16) rotate(-45deg);
+  }
+  66% {
+    transform: translate3d(90px, -150px, 0) scale(0.88) rotate(-90deg);
+  }
+  100% {
+    transform: translate3d(-130px, -60px, 0) scale(1.12) rotate(-135deg);
+  }
+}
+
+@keyframes shimmer-line {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+
 @keyframes lofi-float {
   0% { transform: translateY(0px); }
   50% { transform: translateY(-6px); }
@@ -236,6 +284,8 @@ h1, h2, h3, h4, h5, h6 {
   right: 0;
   height: 3px;
   background: linear-gradient(90deg, #6366F1 0%, #8B5CF6 25%, #EC4899 50%, #06B6D4 75%, #10B981 100%);
+  background-size: 200% auto;
+  animation: shimmer-line 5s linear infinite;
 }
 
 .brand-icon {
@@ -322,7 +372,9 @@ h1, h2, h3, h4, h5, h6 {
   left: 0;
   right: 0;
   height: 4px;
-  background: var(--rp-primary-gradient);
+  background: linear-gradient(90deg, #6366F1, #8B5CF6, #EC4899, #06B6D4);
+  background-size: 200% auto;
+  animation: shimmer-line 8s linear infinite;
   opacity: 0.85;
 }
 
@@ -531,7 +583,9 @@ h1, h2, h3, h4, h5, h6 {
 .cart-terminal::before {
   content: '';
   height: 4px;
-  background: linear-gradient(90deg, #6366F1, #8B5CF6, #EC4899);
+  background: linear-gradient(90deg, #6366F1, #8B5CF6, #EC4899, #06B6D4);
+  background-size: 200% auto;
+  animation: shimmer-line 6s linear infinite;
   border-top-left-radius: var(--rp-radius-lg);
   border-top-right-radius: var(--rp-radius-lg);
 }
@@ -637,6 +691,8 @@ h1, h2, h3, h4, h5, h6 {
     radial-gradient(at 90% 90%, rgba(16, 185, 129, 0.28) 0px, transparent 45%),
     radial-gradient(at 50% 95%, rgba(245, 158, 11, 0.22) 0px, transparent 48%),
     linear-gradient(135deg, #EEF2FF 0%, #F5F3FF 20%, #FDF2F8 45%, #EFF6FF 70%, #ECFEFF 88%, #F0FDF4 100%);
+  background-size: 180% 180%;
+  animation: bg-gradient-flow 20s ease-in-out infinite alternate;
   background-attachment: fixed;
   padding: 2.5rem 1rem;
   position: relative;
@@ -646,29 +702,29 @@ h1, h2, h3, h4, h5, h6 {
 .auth-container::before {
   content: '';
   position: absolute;
-  width: 520px;
-  height: 520px;
-  background: radial-gradient(circle, rgba(99, 102, 241, 0.32) 0%, rgba(236, 72, 153, 0.25) 45%, transparent 70%);
+  width: 560px;
+  height: 560px;
+  background: radial-gradient(circle, rgba(99, 102, 241, 0.38) 0%, rgba(236, 72, 153, 0.30) 45%, transparent 70%);
   top: -80px;
   left: -80px;
   border-radius: 50%;
   filter: blur(55px);
   pointer-events: none;
-  animation: lofi-float 9s ease-in-out infinite;
+  animation: aurora-drift-1 14s ease-in-out infinite alternate;
 }
 
 .auth-container::after {
   content: '';
   position: absolute;
-  width: 500px;
-  height: 500px;
-  background: radial-gradient(circle, rgba(6, 182, 212, 0.30) 0%, rgba(16, 185, 129, 0.25) 45%, transparent 70%);
+  width: 530px;
+  height: 530px;
+  background: radial-gradient(circle, rgba(6, 182, 212, 0.35) 0%, rgba(16, 185, 129, 0.28) 45%, transparent 70%);
   bottom: -80px;
   right: -80px;
   border-radius: 50%;
   filter: blur(55px);
   pointer-events: none;
-  animation: lofi-float 11s ease-in-out infinite reverse;
+  animation: aurora-drift-2 18s ease-in-out infinite alternate;
 }
 
 .auth-card {
@@ -693,7 +749,9 @@ h1, h2, h3, h4, h5, h6 {
   left: 0;
   right: 0;
   height: 4px;
-  background: var(--rp-primary-gradient);
+  background: linear-gradient(90deg, #6366F1, #8B5CF6, #EC4899, #06B6D4);
+  background-size: 200% auto;
+  animation: shimmer-line 6s linear infinite;
 }
 
 .auth-nav-tabs {
