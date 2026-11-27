@@ -2,26 +2,26 @@ const express = require('express');
 const router = express.Router();
 const productController = require('../controllers/productController');
 const importController = require('../controllers/importController');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requireOwner } = require('../middleware/auth');
 
 // All product routes require valid JWT authentication
 router.use(authenticateToken);
 
-// Aggregate stats and category helpers
+// Read-only catalog endpoints (accessible to all authenticated staff: Owner & Cashier)
 router.get('/stats', productController.getProductStats);
 router.get('/categories', productController.getCategories);
-
-// Standard CRUD endpoints
 router.get('/', productController.getProducts);
 router.get('/:id', productController.getProductById);
-router.post('/', productController.createProduct);
-router.put('/:id', productController.updateProduct);
-router.delete('/:id', productController.deleteProduct);
 
-// Stock adjustment endpoint
-router.post('/:id/adjust-stock', productController.adjustStock);
+// Administrative mutations restricted to Store Owner (Task T-2.5 - Nazrin)
+router.post('/', requireOwner, productController.createProduct);
+router.put('/:id', requireOwner, productController.updateProduct);
+router.delete('/:id', requireOwner, productController.deleteProduct);
 
-// Transactional Bulk Import endpoint (Task T-2.2 - Omi)
-router.post('/bulk-import', importController.bulkImportProducts);
+// Stock adjustment endpoint restricted to Store Owner
+router.post('/:id/adjust-stock', requireOwner, productController.adjustStock);
+
+// Transactional Bulk Import endpoint restricted to Store Owner
+router.post('/bulk-import', requireOwner, importController.bulkImportProducts);
 
 module.exports = router;

@@ -1,18 +1,18 @@
 const express = require('express');
 const router = express.Router();
 const importController = require('../controllers/importController');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requireOwner } = require('../middleware/auth');
 
-// Public CSV template downloads
+// Public CSV template downloads (Available to any user)
 router.get('/template/products', importController.downloadProductTemplate);
 router.get('/template/sales', importController.downloadSalesTemplate);
 
-// Preview and validation endpoints (protected by auth)
-router.post('/preview-products', authenticateToken, importController.previewProductCsv);
-router.post('/preview-sales', authenticateToken, importController.previewSalesCsv);
+// Preview and validation endpoints restricted to Store Owner (Task T-2.5 - Nazrin)
+router.post('/preview-products', authenticateToken, requireOwner, importController.previewProductCsv);
+router.post('/preview-sales', authenticateToken, requireOwner, importController.previewSalesCsv);
 
-// Transactional Bulk Import endpoints (Tasks T-2.2 & T-2.3)
-router.post('/products', authenticateToken, importController.bulkImportProducts);
-router.post('/sales', authenticateToken, importController.bulkImportSales);
+// Transactional Bulk Import endpoints restricted to Store Owner
+router.post('/products', authenticateToken, requireOwner, importController.bulkImportProducts);
+router.post('/sales', authenticateToken, requireOwner, importController.bulkImportSales);
 
 module.exports = router;

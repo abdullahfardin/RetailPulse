@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const forecastController = require('../controllers/forecastController');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requireOwner } = require('../middleware/auth');
 
 // All forecast endpoints require authenticated tenant session
 router.use(authenticateToken);
@@ -10,9 +10,9 @@ router.use(authenticateToken);
 router.get('/time-series/:productId', forecastController.getProductTimeSeries);
 router.get('/category-series/:category', forecastController.getCategoryTimeSeries);
 
-// Demand Forecasting Engine endpoints (Task T-3.3)
-router.post('/generate/:productId', forecastController.generateForecast);
-router.post('/generate-all', forecastController.generateAllForecasts);
+// Demand Forecasting Engine endpoints restricted to Store Owner (Task T-2.5 - Nazrin)
+router.post('/generate/:productId', requireOwner, forecastController.generateForecast);
+router.post('/generate-all', requireOwner, forecastController.generateAllForecasts);
 router.get('/product/:productId', forecastController.getProductForecastHistory);
 router.get('/latest', forecastController.getLatestCatalogForecasts);
 

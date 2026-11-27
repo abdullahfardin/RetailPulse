@@ -1,10 +1,11 @@
 const express = require('express');
 const router = express.Router();
 const dashboardController = require('../controllers/dashboardController');
-const { authenticateToken } = require('../middleware/auth');
+const { authenticateToken, requireOwner } = require('../middleware/auth');
 
-// All dashboard & analytics routes require authentication
+// All executive dashboard & analytics routes require authentication and Owner permissions (Task T-2.5 - Nazrin)
 router.use(authenticateToken);
+router.use(requireOwner);
 
 // Analytics KPI & Charting endpoints
 router.get('/stats', dashboardController.getDashboardStats);
