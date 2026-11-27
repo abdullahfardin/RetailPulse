@@ -51,7 +51,18 @@ function loadUserProfile() {
     document.getElementById('navShopName').textContent = shop.name;
   }
   if (user && user.name) {
-    document.getElementById('navUserName').textContent = user.name;
+    const roleBadge = (user.role === 'cashier')
+      ? ' <span class="badge bg-secondary ms-1 text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.5px;">Cashier</span>'
+      : ' <span class="badge bg-primary ms-1 text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.5px;">Owner</span>';
+    document.getElementById('navUserName').innerHTML = `${escapeHtml(user.name)}${roleBadge}`;
+  }
+
+  // RBAC Permission Guard (Task T-2.5 - Nazrin): Cashiers have read-only access to catalog
+  if (API.isCashier()) {
+    const btnAdd = document.getElementById('btnOpenAddModal');
+    if (btnAdd) {
+      btnAdd.style.display = 'none';
+    }
   }
 
   // Handle Logout
@@ -235,17 +246,23 @@ function renderProductsTable(products) {
         </td>
         <td class="text-center">${badgeHtml}</td>
         <td class="text-center">
-          <div class="btn-group btn-group-sm" role="group">
-            <button class="btn btn-outline-secondary" title="Adjust Stock (Restock / Deduct)" onclick="openAdjustStockModal(${p.id})">
-              <i class="bi bi-boxes"></i>
-            </button>
-            <button class="btn btn-outline-primary" title="Edit Product Details" onclick="openEditProductModal(${p.id})">
-              <i class="bi bi-pencil"></i>
-            </button>
-            <button class="btn btn-outline-danger" title="Delete Product" onclick="confirmDeleteProduct(${p.id}, '${escapeHtml(p.name)}')">
-              <i class="bi bi-trash3"></i>
-            </button>
-          </div>
+          ${API.isCashier() ? `
+            <span class="badge bg-light text-muted border py-1 px-2" title="Cashiers have read-only catalog access">
+              <i class="bi bi-eye me-1"></i> Read Only
+            </span>
+          ` : `
+            <div class="btn-group btn-group-sm" role="group">
+              <button class="btn btn-outline-secondary" title="Adjust Stock (Restock / Deduct)" onclick="openAdjustStockModal(${p.id})">
+                <i class="bi bi-boxes"></i>
+              </button>
+              <button class="btn btn-outline-primary" title="Edit Product Details" onclick="openEditProductModal(${p.id})">
+                <i class="bi bi-pencil"></i>
+              </button>
+              <button class="btn btn-outline-danger" title="Delete Product" onclick="confirmDeleteProduct(${p.id}, '${escapeHtml(p.name)}')">
+                <i class="bi bi-trash3"></i>
+              </button>
+            </div>
+          `}
         </td>
       </tr>
     `;

@@ -13,6 +13,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     return;
   }
 
+  // RBAC Permission Guard (Task T-2.5 - Nazrin): Cashiers cannot access Executive Dashboard
+  if (API.isCashier()) {
+    alert('Access Forbidden: Executive Analytics Dashboard is reserved for store owners. Redirecting to Point of Sale.');
+    window.location.href = '/sales.html';
+    return;
+  }
+
   // 2. Initialize Toasts
   const toastEl = document.getElementById('liveToast');
   if (toastEl) toastInstance = new bootstrap.Toast(toastEl, { delay: 3500 });
@@ -45,7 +52,10 @@ function loadUserProfile() {
     document.getElementById('navShopName').textContent = shop.name;
   }
   if (user && user.name) {
-    document.getElementById('navUserName').textContent = user.name;
+    const roleBadge = (user.role === 'cashier')
+      ? ' <span class="badge bg-secondary ms-1 text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.5px;">Cashier</span>'
+      : ' <span class="badge bg-primary ms-1 text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.5px;">Owner</span>';
+    document.getElementById('navUserName').innerHTML = `${user.name}${roleBadge}`;
   }
 
   // Logout handler

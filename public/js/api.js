@@ -26,6 +26,20 @@ const API = {
     localStorage.setItem('rp_shop', JSON.stringify(shop));
   },
 
+  getRole() {
+    const u = this.getUser();
+    return u && u.role ? u.role.toLowerCase() : 'owner';
+  },
+
+  isOwner() {
+    const role = this.getRole();
+    return role === 'owner' || role === 'admin';
+  },
+
+  isCashier() {
+    return this.getRole() === 'cashier';
+  },
+
   clearSession() {
     localStorage.removeItem('rp_token');
     localStorage.removeItem('rp_user');
@@ -51,8 +65,8 @@ const API = {
 
       const data = await response.json();
 
-      // If unauthorized, redirect to login
-      if (response.status === 401 || response.status === 403) {
+      // If token expired or invalid (401), redirect to login
+      if (response.status === 401) {
         if (!window.location.pathname.endsWith('login.html')) {
           this.clearSession();
           window.location.href = '/login.html';
@@ -60,7 +74,7 @@ const API = {
       }
 
       if (!response.ok) {
-        throw new Error(data.error || 'Server request failed');
+        throw new Error(data.error || `HTTP ${response.status}: Server request failed`);
       }
 
       return data;

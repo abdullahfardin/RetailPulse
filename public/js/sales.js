@@ -51,7 +51,10 @@ function loadUserProfile() {
     document.getElementById('navShopName').textContent = shop.name;
   }
   if (user && user.name) {
-    document.getElementById('navUserName').textContent = user.name;
+    const roleBadge = (user.role === 'cashier')
+      ? ' <span class="badge bg-secondary ms-1 text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.5px;">Cashier</span>'
+      : ' <span class="badge bg-primary ms-1 text-uppercase" style="font-size: 0.68rem; letter-spacing: 0.5px;">Owner</span>';
+    document.getElementById('navUserName').innerHTML = `${user.name}${roleBadge}`;
   }
 
   // Handle Logout
