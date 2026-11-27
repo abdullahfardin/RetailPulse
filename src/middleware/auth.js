@@ -27,7 +27,42 @@ function authenticateToken(req, res, next) {
   });
 }
 
+/**
+ * Role-Based Access Control (RBAC) Middleware (Task T-2.5 - Nazrin)
+ * Authorizes request based on user roles (e.g. 'owner', 'cashier')
+ *
+ * @param  {...string} allowedRoles - List of permitted roles
+ */
+function requireRole(...allowedRoles) {
+  return (req, res, next) => {
+    if (!req.user || !req.user.role) {
+      return res.status(401).json({
+        success: false,
+        error: 'Authentication required with valid role assignment.'
+      });
+    }
+
+    const userRole = (req.user.role || '').toLowerCase();
+    const normalizedAllowed = allowedRoles.map(r => r.toLowerCase());
+
+    if (!normalizedAllowed.includes(userRole)) {
+      return res.status(403).json({
+        success: false,
+        error: `Access forbidden: Insufficient permissions. Required role: [${allowedRoles.join(', ')}]. Current role: '${req.user.role}'.`,
+        required_roles: allowedRoles,
+        user_role: req.user.role
+      });
+    }
+
+    next();
+  };
+}
+
+const requireOwner = requireRole('owner');
+
 module.exports = {
   authenticateToken,
+  requireRole,
+  requireOwner,
   JWT_SECRET
 };

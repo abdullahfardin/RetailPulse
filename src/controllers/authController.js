@@ -199,8 +199,85 @@ async function getMe(req, res) {
   }
 }
 
+/**
+ * Create a new Cashier account for the authenticated shop (Task T-2.5 - Nazrin)
+ * Only shop owners can create cashiers for their shop.
+ */
+async function createCashier(req, res) {
+  try {
+    const { name, email, password } = req.body;
+    const shopId = req.user.shop_id;
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ success: false, error: 'Cashier name is required.' });
+    }
+    if (!email || !EMAIL_REGEX.test(email.trim().toLowerCase())) {
+      return res.status(400).json({ success: false, error: 'A valid email address is required.' });
+    }
+    if (!password || password.length < 6) {
+      return res.status(400).json({ success: false, error: 'Password must be at least 6 characters long.' });
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    // Check if user already exists
+    const existing = await db.getAsync('SELECT id FROM users WHERE email = ?', [cleanEmail]);
+    if (existing) {
+      return res.status(409).json({ success: false, error: 'An account with this email already exists.' });
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const passwordHash = await bcrypt.hash(password, salt);
+
+    const result = await db.runAsync(`
+      INSERT INTO users (shop_id, name, email, password_hash, role)
+      VALUES (?, ?, ?, ?, 'cashier')
+    `, [shopId, name.trim(), cleanEmail, passwordHash]);
+
+    return res.status(201).json({
+      success: true,
+      message: 'Cashier account created successfully.',
+      cashier: {
+        id: result.lastID,
+        shop_id: shopId,
+        name: name.trim(),
+        email: cleanEmail,
+        role: 'cashier'
+      }
+    });
+  } catch (error) {
+    console.error('[Create Cashier Error]:', error);
+    return res.status(500).json({ success: false, error: 'Internal server error creating cashier.' });
+  }
+}
+
+/**
+ * List team members / cashiers for the current shop (Task T-2.5 - Nazrin)
+ */
+async function listShopUsers(req, res) {
+  try {
+    const shopId = req.user.shop_id;
+    const users = await db.allAsync(`
+      SELECT id, shop_id, name, email, role, created_at
+      FROM users
+      WHERE shop_id = ?
+      ORDER BY id ASC
+    `, [shopId]);
+
+    return res.json({
+      success: true,
+      users
+    });
+  } catch (error) {
+    console.error('[List Shop Users Error]:', error);
+    return res.status(500).json({ success: false, error: 'Internal server error fetching users.' });
+  }
+}
+
 module.exports = {
   register,
   login,
-  getMe
+  getMe,
+  createCashier,
+  listShopUsers
 };
