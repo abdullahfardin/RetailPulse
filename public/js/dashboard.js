@@ -2,6 +2,30 @@
 
 let trendChartInstance = null;
 let categoryChartInstance = null;
+let ordersChartInstance = null;
+
+// Chart theme: validated categorical palette (fixed order, never cycled) + ink/paper tokens
+const RP_CHART = {
+  ink: '#1b1830',
+  inkSoft: '#4a4660',
+  grid: '#eee8dc',
+  surface: '#ffffff',
+  revenue: '#6a4ce2',
+  orders: '#00b894',
+  categorical: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'],
+  fontBody: "'DM Sans', system-ui, sans-serif",
+  fontMono: "'JetBrains Mono', ui-monospace, monospace"
+};
+
+const RP_TOOLTIP = {
+  backgroundColor: RP_CHART.ink,
+  titleFont: { family: RP_CHART.fontBody, size: 12, weight: '700' },
+  bodyFont: { family: RP_CHART.fontMono, size: 11 },
+  padding: 10,
+  cornerRadius: 10,
+  displayColors: true,
+  boxPadding: 4
+};
 let currentTrendDays = 7;
 let toastInstance = null;
 
@@ -131,98 +155,94 @@ async function loadSalesTrend(days = 7) {
 }
 
 function renderTrendChart(labels, revenue, orders) {
+  // Two single-axis charts (revenue, orders) instead of one dual-axis chart:
+  // each measure keeps its own honest scale.
+  if (trendChartInstance) trendChartInstance.destroy();
+  if (ordersChartInstance) ordersChartInstance.destroy();
+
   const ctx = document.getElementById('salesTrendChart').getContext('2d');
+  const gradient = ctx.createLinearGradient(0, 0, 0, 190);
+  gradient.addColorStop(0, 'rgba(106, 76, 226, 0.30)');
+  gradient.addColorStop(1, 'rgba(106, 76, 226, 0.02)');
 
-  if (trendChartInstance) {
-    trendChartInstance.destroy();
-  }
-
-  // Create radiant electric gradient for vibrant look
-  const gradient = ctx.createLinearGradient(0, 0, 0, 260);
-  gradient.addColorStop(0, 'rgba(99, 102, 241, 0.28)');
-  gradient.addColorStop(1, 'rgba(236, 72, 153, 0.02)');
+  const xAxis = {
+    grid: { display: false },
+    border: { color: RP_CHART.ink, width: 2 },
+    ticks: { font: { family: RP_CHART.fontBody, size: 11, weight: '600' }, color: RP_CHART.inkSoft, maxRotation: 0, autoSkipPadding: 12 }
+  };
 
   trendChartInstance = new Chart(ctx, {
     type: 'line',
     data: {
       labels,
-      datasets: [
-        {
-          label: 'Revenue (৳)',
-          data: revenue,
-          borderColor: '#6366F1',
-          backgroundColor: gradient,
-          fill: true,
-          tension: 0.38,
-          borderWidth: 2.5,
-          yAxisID: 'y',
-          pointRadius: 4,
-          pointHoverRadius: 6,
-          pointBackgroundColor: '#6366F1',
-          pointBorderColor: '#FFFFFF',
-          pointBorderWidth: 2
-        },
-        {
-          label: 'Transaction Count',
-          data: orders,
-          borderColor: '#06B6D4',
-          backgroundColor: '#06B6D4',
-          borderDash: [5, 4],
-          borderWidth: 2,
-          tension: 0.25,
-          yAxisID: 'y1',
-          pointRadius: 3,
-          pointHoverRadius: 5
-        }
-      ]
+      datasets: [{
+        label: 'Revenue',
+        data: revenue,
+        borderColor: RP_CHART.revenue,
+        backgroundColor: gradient,
+        fill: true,
+        tension: 0.35,
+        borderWidth: 2,
+        pointRadius: 4,
+        pointHoverRadius: 7,
+        pointBackgroundColor: RP_CHART.revenue,
+        pointBorderColor: RP_CHART.surface,
+        pointBorderWidth: 2
+      }]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      interaction: {
-        mode: 'index',
-        intersect: false
-      },
+      animation: { duration: 900, easing: 'easeOutQuart' },
+      interaction: { mode: 'index', intersect: false },
       plugins: {
-        legend: {
-          labels: {
-            font: { family: "'Plus Jakarta Sans', sans-serif", weight: '600', size: 12 },
-            boxWidth: 14,
-            usePointStyle: true
-          }
-        },
-        tooltip: {
-          backgroundColor: '#0F172A',
-          titleFont: { family: "'Plus Jakarta Sans', sans-serif", size: 12 },
-          bodyFont: { family: "'JetBrains Mono', monospace", size: 11 },
-          padding: 10,
-          cornerRadius: 8
-        }
+        legend: { display: false },
+        tooltip: { ...RP_TOOLTIP, callbacks: { label: c => ` Revenue: ৳${Number(c.parsed.y).toFixed(2)}` } }
       },
       scales: {
-        x: {
-          grid: { color: '#F1F5F9' },
-          ticks: { font: { family: "'Plus Jakarta Sans', sans-serif", size: 11 }, color: '#64748B' }
-        },
+        x: { ...xAxis, ticks: { ...xAxis.ticks, display: false } },
         y: {
-          type: 'linear',
-          display: true,
-          position: 'left',
-          grid: { color: '#F1F5F9' },
-          title: { display: true, text: 'Revenue (৳)', color: '#64748B', font: { weight: '600', size: 11 } },
-          ticks: {
-            callback: value => '৳' + value,
-            font: { family: "'JetBrains Mono', monospace", size: 11 },
-            color: '#64748B'
-          }
-        },
-        y1: {
-          type: 'linear',
-          display: true,
-          position: 'right',
-          grid: { drawOnChartArea: false },
-          title: { display: true, text: 'Orders', color: '#64748B', font: { weight: '600', size: 11 } },
-          ticks: { stepSize: 1, font: { family: "'JetBrains Mono', monospace", size: 11 }, color: '#64748B' }
+          beginAtZero: true,
+          grid: { color: RP_CHART.grid },
+          border: { display: false },
+          ticks: { callback: v => '৳' + v, font: { family: RP_CHART.fontMono, size: 10 }, color: RP_CHART.inkSoft, maxTicksLimit: 5 }
+        }
+      }
+    }
+  });
+
+  const octx = document.getElementById('ordersTrendChart').getContext('2d');
+  ordersChartInstance = new Chart(octx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Orders',
+        data: orders,
+        backgroundColor: RP_CHART.orders,
+        hoverBackgroundColor: '#00a888',
+        borderRadius: { topLeft: 4, topRight: 4 },
+        borderSkipped: 'bottom',
+        maxBarThickness: 22,
+        categoryPercentage: 0.8
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 900, easing: 'easeOutBack', delay: ctx2 => ctx2.dataIndex * 40 },
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: { ...RP_TOOLTIP, callbacks: { label: c => ` Orders: ${c.parsed.y}` } }
+      },
+      scales: {
+        x: xAxis,
+        y: {
+          beginAtZero: true,
+          grid: { color: RP_CHART.grid },
+          border: { display: false },
+          ticks: { precision: 0, font: { family: RP_CHART.fontMono, size: 10 }, color: RP_CHART.inkSoft, maxTicksLimit: 3 }
         }
       }
     }
@@ -252,11 +272,13 @@ function renderCategoryChart(categories) {
   const labels = categories.map(c => c.category);
   const data = categories.map(c => c.total_units);
 
-  // Radiant Vibrant Multi-Color Palette
-  const colors = [
-    '#6366F1', '#EC4899', '#06B6D4', '#10B981', '#F59E0B',
-    '#8B5CF6', '#F43F5E', '#14B8A6'
-  ];
+  // Categorical slots in fixed order; >8 categories fold into "Other"
+  if (labels.length > 8) {
+    const otherTotal = data.slice(7).reduce((sum, v) => sum + v, 0);
+    labels.splice(7, labels.length - 7, 'Other');
+    data.splice(7, data.length - 7, otherTotal);
+  }
+  const colors = RP_CHART.categorical.slice(0, labels.length);
 
   categoryChartInstance = new Chart(ctx, {
     type: 'doughnut',
@@ -264,32 +286,45 @@ function renderCategoryChart(categories) {
       labels,
       datasets: [{
         data,
-        backgroundColor: colors.slice(0, labels.length),
-        borderWidth: 3,
-        borderColor: '#FFFFFF',
-        hoverOffset: 4
+        backgroundColor: colors,
+        borderWidth: 2,
+        borderColor: RP_CHART.surface,
+        hoverOffset: 10,
+        hoverBorderColor: RP_CHART.ink,
+        hoverBorderWidth: 2
       }]
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
-      cutout: '68%',
+      cutout: '62%',
+      animation: { animateRotate: true, animateScale: true, duration: 1100, easing: 'easeOutBack' },
       plugins: {
         legend: {
           position: 'bottom',
           labels: {
             boxWidth: 12,
-            font: { family: "'Plus Jakarta Sans', sans-serif", size: 11, weight: '500' },
-            usePointStyle: true,
-            padding: 14
+            boxHeight: 12,
+            useBorderRadius: true,
+            borderRadius: 3,
+            color: RP_CHART.ink,
+            font: { family: RP_CHART.fontBody, size: 12, weight: '600' },
+            padding: 12,
+            generateLabels: chart => {
+              const ds = chart.data.datasets[0];
+              return chart.data.labels.map((label, i) => ({
+                text: `${label}  ${ds.data[i]}`,
+                fillStyle: ds.backgroundColor[i],
+                strokeStyle: ds.backgroundColor[i],
+                fontColor: RP_CHART.ink,
+                lineWidth: 0,
+                hidden: !chart.getDataVisibility(i),
+                index: i
+              }));
+            }
           }
         },
-        tooltip: {
-          backgroundColor: '#0F172A',
-          bodyFont: { family: "'JetBrains Mono', monospace", size: 11 },
-          padding: 10,
-          cornerRadius: 8
-        }
+        tooltip: { ...RP_TOOLTIP, callbacks: { label: c => ` ${c.label}: ${c.parsed} units` } }
       }
     }
   });
