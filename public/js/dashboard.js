@@ -99,6 +99,9 @@ function setupEventListeners() {
   });
 
   document.getElementById('btnExportCsv').addEventListener('click', handleExportCsv);
+
+  // AI assistant confirmed a stock change / deletion -> KPIs, alerts and ledger are stale
+  document.addEventListener('rp:inventory-changed', refreshDashboard);
 }
 
 function setChartDays(days) {
@@ -454,7 +457,7 @@ async function loadAuditLogs() {
 
         return `
           <tr>
-            <td class="text-muted font-monospace small">${new Date(l.created_at).toLocaleString()}</td>
+            <td class="text-muted font-monospace small">${API.formatDateTime(l.created_at)}</td>
             <td>
               <div class="fw-semibold text-dark">${escapeHtml(l.product_name)}</div>
               <small class="text-muted font-monospace">${escapeHtml(l.product_sku)}</small>

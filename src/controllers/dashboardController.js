@@ -15,7 +15,7 @@ async function getDashboardStats(req, res) {
         COALESCE(SUM(total_amount), 0) as today_revenue,
         COALESCE(SUM(discount), 0) as today_discounts
       FROM sales
-      WHERE shop_id = ? AND date(created_at) = date('now', 'localtime')
+      WHERE shop_id = ? AND date(created_at, 'localtime') = date('now', 'localtime')
     `, [shopId]);
 
     // 2. All-time Sales stats
@@ -71,18 +71,18 @@ async function getDashboardStats(req, res) {
 async function getSalesTrend(req, res) {
   try {
     const shopId = req.user.shop_id;
-    const days = parseInt(req.query.days, 10) || 7;
+    const days = Math.min(Math.max(parseInt(req.query.days, 10) || 7, 1), 365);
 
     const rows = await db.allAsync(`
       SELECT
-        date(created_at) as sale_date,
+        date(created_at, 'localtime') as sale_date,
         COUNT(id) as order_count,
         COALESCE(SUM(total_amount), 0) as daily_revenue
       FROM sales
-      WHERE shop_id = ? AND created_at >= date('now', '-' || ? || ' days')
-      GROUP BY date(created_at)
+      WHERE shop_id = ? AND date(created_at, 'localtime') >= date('now', 'localtime', '-' || ? || ' days')
+      GROUP BY date(created_at, 'localtime')
       ORDER BY sale_date ASC
-    `, [shopId, days]);
+    `, [shopId, days - 1]);
 
     // If fewer than 7 days recorded, format clean labels for charting
     const labels = [];
@@ -96,7 +96,8 @@ async function getSalesTrend(req, res) {
     for (let i = days - 1; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
-      const dateStr = d.toISOString().split('T')[0];
+      // Local calendar date (toISOString() would give the UTC date and misalign buckets)
+      const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       const displayLabel = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 
       labels.push(displayLabel);

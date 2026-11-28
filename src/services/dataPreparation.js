@@ -58,7 +58,7 @@ async function getProductDailyTimeSeries(shopId, productId, daysBack = 30) {
      JOIN sale_items si ON s.id = si.sale_id
      WHERE s.shop_id = ? 
        AND si.product_id = ?
-       AND s.created_at >= datetime('now', '-' || ? || ' days', 'localtime')
+       AND s.created_at >= datetime('now', '-' || ? || ' days')
      GROUP BY date(s.created_at, 'localtime')
      ORDER BY sale_date ASC`,
     [shopId, productId, daysBack]
@@ -157,7 +157,7 @@ async function getCategoryAggregatedTimeSeries(shopId, category, daysBack = 30) 
      JOIN products p ON si.product_id = p.id
      WHERE s.shop_id = ? 
        AND p.category = ?
-       AND s.created_at >= datetime('now', '-' || ? || ' days', 'localtime')
+       AND s.created_at >= datetime('now', '-' || ? || ' days')
      GROUP BY date(s.created_at, 'localtime')
      ORDER BY sale_date ASC`,
     [shopId, category, daysBack]

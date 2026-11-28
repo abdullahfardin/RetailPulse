@@ -269,9 +269,9 @@ const toolExecutors = {
   async getSalesSummary({ period = 'today' }, shopId) {
     let dateCondition = "date(created_at, 'localtime') = date('now', 'localtime')";
     if (period === '7days') {
-      dateCondition = "created_at >= datetime('now', '-7 days', 'localtime')";
+      dateCondition = "date(created_at, 'localtime') >= date('now', 'localtime', '-6 days')";
     } else if (period === '30days') {
-      dateCondition = "created_at >= datetime('now', '-30 days', 'localtime')";
+      dateCondition = "date(created_at, 'localtime') >= date('now', 'localtime', '-29 days')";
     }
 
     const row = await db.getAsync(

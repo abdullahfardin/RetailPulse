@@ -28,6 +28,15 @@ const MAX_TOOL_ROUNDS = 4;
 const MAX_HISTORY_TURNS = 10;
 const SENSITIVE_TOOL_NAMES = new Set(sensitiveToolDeclarations.map(t => t.name));
 
+/** SQLite CURRENT_TIMESTAMP values are UTC without a zone marker. */
+function formatSqliteTimestamp(value) {
+  if (!value) return '-';
+  const str = String(value);
+  const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(str) ? `${str.replace(' ', 'T')}Z` : str;
+  const d = new Date(iso);
+  return isNaN(d) ? str : d.toLocaleString('en-GB', { timeZone: process.env.TZ || 'Asia/Dhaka' });
+}
+
 function isCashier(user) {
   return String(user?.role || 'owner').toLowerCase() === 'cashier';
 }
@@ -304,7 +313,7 @@ async function resolveOfflineIntent(message, shopId, userId = null, role = 'owne
       toolName: 'getLatestReceipt',
       toolArgs: {},
       result: res,
-      text: `📄 **Latest Sales Invoice: ${res.invoice_number}**\n- Date: ${new Date(res.created_at).toLocaleString()}\n- Customer: ${res.customer_name}\n- Items: ${itemList}\n- Total Payable: **${res.total_amount}** (${res.payment_method.toUpperCase()})`
+      text: `📄 **Latest Sales Invoice: ${res.invoice_number}**\n- Date: ${formatSqliteTimestamp(res.created_at)}\n- Customer: ${res.customer_name}\n- Items: ${itemList}\n- Total Payable: **${res.total_amount}** (${res.payment_method.toUpperCase()})`
     };
   }
 
@@ -374,7 +383,7 @@ function formatToolResultToHumanReadable(toolName, result) {
     const items = (result.items || []).map(i => `• ${i.product} x${i.quantity} (${i.line_total})`).join('\n');
     return `📄 **Latest Sales Invoice: ${result.invoice_number}**\n` +
       `• Customer: **${result.customer_name}** | Cashier: **${result.cashier}**\n` +
-      `• Date: ${new Date(result.created_at).toLocaleString()}\n` +
+      `• Date: ${formatSqliteTimestamp(result.created_at)}\n` +
       `• Items:\n${items}\n` +
       `• **Total: ${result.total_amount}** (${(result.payment_method || 'CASH').toUpperCase()})`;
   }
