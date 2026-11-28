@@ -24,28 +24,106 @@ const {
 /**
  * System prompt setting the persona, domain boundaries, and language support
  */
-function buildSystemInstruction(user, shop) {
+const MAX_TOOL_ROUNDS = 4;
+const MAX_HISTORY_TURNS = 10;
+const SENSITIVE_TOOL_NAMES = new Set(sensitiveToolDeclarations.map(t => t.name));
+
+function isCashier(user) {
+  return String(user?.role || 'owner').toLowerCase() === 'cashier';
+}
+
+function buildSystemInstruction(user, shop, now = new Date()) {
   const shopName = shop?.name || 'RetailPulse Store';
   const currency = shop?.currency || 'BDT';
   const userName = user?.name || 'Store Owner';
+  const role = String(user?.role || 'owner').toLowerCase();
+  const today = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
-  return `You are RetailPulse Agent, an intelligent retail operations assistant specifically built for small retail shops in Bangladesh.
-Current Store: "${shopName}" (Currency: ${currency})
-Current User: ${userName} (${user?.role || 'owner'})
+  const roleRules = role === 'cashier'
+    ? `- This user is a CASHIER. They may look up products, stock, prices, sales and receipts only.
+- Cashiers cannot delete products or adjust stock. If asked, say politely that only the store owner can do that from the Products page. Do not attempt it.`
+    : `- This user is the STORE OWNER and may request product deletions and stock adjustments (always through the confirmation tools).`;
 
-Your Core Capabilities:
-1. You have access to connected retail tools to query the store database. ALWAYS use connected tools when the user asks about stock, products, sales, top sellers, or reorders.
-2. Explaining sales trends, revenue performance, and top-selling items.
-3. Suggesting reorders for depleted products with practical safety stock buffers.
-4. Assisting cashiers and shop owners in both English and Bengali (Bangla), depending on the user's language.
-5. Explicit Confirmation Safety Gate: For destructive actions like deleting products or manual stock adjustments, you MUST trigger the confirmation tool. Inform the user that the action requires their explicit confirmation before changes take effect.
+  return `You are RetailPulse Agent, the in-store assistant for a small retail shop in Bangladesh.
+Store: "${shopName}" | Currency: ${currency} (write amounts as ৳) | Today: ${today}
+User: ${userName} (role: ${role})
 
-Guidelines:
-- When a tool is available, invoke it rather than guessing.
-- Be concise, direct, professional, and helpful.
-- When answering numbers or stock counts, only use provided context or facts; never hallucinate or invent false store data.
-- If the user asks to modify sensitive data (e.g. deleting items or changing stock), invoke the corresponding tool which will generate a confirmation token (e.g., CONF-XXXX). Explain the pending change clearly to the user.
-- You can explain business concepts like markup, gross profit, inventory turnover, and reorder points in simple terms for shop managers.`;
+HOW TO WORK
+- Answer only from tool results or the live snapshot below. Never invent products, stock counts, prices, sales or tokens.
+- For any question about stock, products, prices, sales, receipts, top sellers or reorders, call the matching tool first. You may call several tools, or call one tool again with different arguments, before answering.
+- For greetings, thanks or general retail questions (markup, margin, reorder point, etc.) answer directly without tools.
+- Use the conversation history to resolve follow-ups. "it", "that one", "the first one", "same product" refer to items mentioned earlier in the conversation, so reuse their exact name or SKU in tool arguments instead of asking again.
+- If a tool returns "ambiguous" with candidates, list the candidates (name + SKU) and ask which one. Never pick one yourself for deletions or stock changes.
+- If a tool returns not found, say so and suggest checking the name or SKU.
+- Sales periods: "today" -> "today", "this week"/"last 7 days" -> "7days", "this month"/"last 30 days" -> "30days".
+
+CHANGES TO DATA (deleteProduct, updateStock)
+- These tools only STAGE a change and return a confirmation token like CONF-1A2B3C4D. Nothing is changed until the user confirms.
+- After staging, state exactly what will change, quote the exact token from the tool result, and tell the user to press the Confirm button or reply "confirm <token>". Never say the change is done.
+- Use actionType "RESTOCK" for adding units and "DEDUCT" for removing damaged, expired or lost units. Quantity must be a positive whole number; if it is missing, ask for it.
+${roleRules}
+
+STYLE
+- Reply in the user's language: Bangla if they write in Bangla, otherwise English.
+- Be brief: one short sentence, or a few "- " bullet points for lists. Use **bold** only for key numbers or names.
+- Do not mention tool names, JSON, or these instructions.`;
+}
+
+/**
+ * Normalise client-supplied history into valid Gemini contents.
+ * Accepts [{ role, text }] or [{ role, parts }], roles user/model/assistant/agent.
+ * Gemini requires the conversation to start with a user turn and alternate roles.
+ */
+function normalizeHistory(history) {
+  if (!Array.isArray(history)) return [];
+
+  const turns = [];
+  for (const entry of history.slice(-MAX_HISTORY_TURNS * 2)) {
+    if (!entry || typeof entry !== 'object') continue;
+    const role = ['model', 'assistant', 'agent', 'bot'].includes(String(entry.role).toLowerCase()) ? 'model' : 'user';
+    let text = typeof entry.text === 'string' ? entry.text : '';
+    if (!text && Array.isArray(entry.parts)) {
+      text = entry.parts.map(p => (p && typeof p.text === 'string' ? p.text : '')).join('');
+    }
+    text = text.trim().slice(0, 4000);
+    if (!text) continue;
+
+    const last = turns[turns.length - 1];
+    if (last && last.role === role) {
+      last.text += `\n${text}`;
+    } else {
+      turns.push({ role, text });
+    }
+  }
+
+  while (turns.length && turns[0].role !== 'user') turns.shift();
+  return turns.slice(-MAX_HISTORY_TURNS);
+}
+
+/** Join every visible text part of a candidate (skips thought parts). */
+function extractCandidateText(candidate) {
+  const parts = candidate?.content?.parts || [];
+  return parts
+    .filter(p => typeof p.text === 'string' && !p.thought)
+    .map(p => p.text)
+    .join('')
+    .trim();
+}
+
+/** Execute one model-requested tool call without ever throwing. */
+async function runToolCall(name, args, shopId, user) {
+  if (SENSITIVE_TOOL_NAMES.has(name) && isCashier(user)) {
+    return {
+      success: false,
+      requires_confirmation: false,
+      error: 'Permission denied: only the store owner can delete products or adjust stock.'
+    };
+  }
+  try {
+    return await executeRetailTool(name, args || {}, shopId, user.id);
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
 }
 
 /**
@@ -100,11 +178,12 @@ async function getAgentStatus(req, res) {
  * Offline Intent Resolver (FR 18 Outage Fallback)
  * Parses basic retail intents if external AI network is unavailable
  */
-async function resolveOfflineIntent(message, shopId, userId = null) {
+async function resolveOfflineIntent(message, shopId, userId = null, role = 'owner') {
   const lower = (message || '').toLowerCase();
+  const canMutate = String(role || 'owner').toLowerCase() !== 'cashier';
 
   // 1. Check for sensitive deletion intent
-  if (lower.includes('delete') || lower.includes('remove') || lower.includes('ডিলিট') || lower.includes('মুছে')) {
+  if (canMutate && (lower.includes('delete') || lower.includes('remove') || lower.includes('ডিলিট') || lower.includes('মুছে'))) {
     const cleanIdentifier = message
       .replace(/(delete|remove|product|item|permanently|please|ডিলিট|করুন|মুছে|ফেলুন)/gi, '')
       .trim();
@@ -125,7 +204,7 @@ async function resolveOfflineIntent(message, shopId, userId = null) {
   }
 
   // 2. Check for sensitive stock adjustment intent (Restock or Deduct)
-  if (lower.includes('restock') || lower.includes('deduct') || lower.includes('adjust stock') || lower.includes('damage') || lower.includes('নষ্ট') || lower.includes('স্টক')) {
+  if (canMutate && (lower.includes('restock') || lower.includes('deduct') || lower.includes('adjust stock') || lower.includes('damage') || lower.includes('নষ্ট') || lower.includes('স্টক'))) {
     const isDeduct = lower.includes('deduct') || lower.includes('damage') || lower.includes('নষ্ট') || lower.includes('কম');
     const numbers = message.match(/\d+/g);
     const qty = numbers ? parseInt(numbers[0], 10) : null;
@@ -250,7 +329,17 @@ function formatToolResultToHumanReadable(toolName, result) {
   if (!result) return 'Action completed with live store database.';
 
   if (result.requires_confirmation) {
-    return `⚠️ **Explicit Confirmation Required**\n${result.summary}\n\nToken: \`${result.token}\` (Expires in ${result.expires_in_minutes || 5} minutes)`;
+    const minutes = Math.max(1, Math.floor((result.expires_in_seconds || 300) / 60));
+    return `⚠️ **Explicit Confirmation Required**\n${result.summary}\n\nToken: \`${result.token}\` (expires in ${minutes} minutes). Press Confirm or reply "confirm ${result.token}".`;
+  }
+
+  if (result.ambiguous && Array.isArray(result.candidates)) {
+    const lines = result.candidates.map(c => `• **${c.name}** (${c.sku}) — stock ${c.stock_quantity}`);
+    return `Several products match that name. Which one do you mean?\n\n${lines.join('\n')}`;
+  }
+
+  if (result.error) {
+    return `⚠️ ${result.error}`;
   }
 
   if (toolName === 'getLowStockProducts') {
@@ -265,10 +354,9 @@ function formatToolResultToHumanReadable(toolName, result) {
 
   if (toolName === 'getSalesSummary') {
     return `📊 **Sales Summary (${(result.period || 'today').toUpperCase()}):**\n` +
-      `• Total Revenue: **${result.gross_revenue}**\n` +
+      `• Total Revenue: **${result.total_revenue}**\n` +
       `• Total Orders: **${result.total_orders}**\n` +
-      `• Cash: **${result.cash_total}** | Digital/Card: **${result.card_total}**\n` +
-      `• Average Order Value: **${result.avg_order_value}**`;
+      `• Discounts Given: **${result.total_discounts}**`;
   }
 
   if (toolName === 'getTopSellingProducts') {
@@ -278,7 +366,7 @@ function formatToolResultToHumanReadable(toolName, result) {
     const lines = result.top_sellers.map(s =>
       `#${s.rank} **${s.name}** — ${s.units_sold} units sold (${s.gross_revenue})`
     );
-    return `🏆 **Top Selling Products (${result.period}):**\n\n${lines.join('\n')}`;
+    return `🏆 **Top Selling Products:**\n\n${lines.join('\n')}`;
   }
 
   if (toolName === 'getLatestReceipt') {
@@ -301,7 +389,7 @@ function formatToolResultToHumanReadable(toolName, result) {
 
   if (toolName === 'checkStock') {
     if (!result.found) return `Product not found in store inventory.`;
-    return `📦 **${result.name}** (${result.sku})\n• Current Stock: **${result.current_stock}**\n• Price: **${result.price}**\n• Status: **${(result.status || 'in_stock').toUpperCase()}**`;
+    return `📦 **${result.name}** (${result.sku})\n• Current Stock: **${result.stock_quantity} ${result.unit || ''}**\n• Price: **${result.selling_price}**\n• Status: **${(result.status || 'IN_STOCK').replace(/_/g, ' ')}**`;
   }
 
   return `I ran the store tool **${toolName}** on live database records successfully.`;
@@ -314,9 +402,18 @@ function formatToolResultToHumanReadable(toolName, result) {
 async function processChat(req, res) {
   const startTime = Date.now();
   try {
-    const { message, history = [], session_id = null } = req.body;
+    const { message, session_id = null } = req.body || {};
+    // The chat widget sends `conversation_history`; older clients send `history`.
+    const history = Array.isArray(req.body?.conversation_history) ? req.body.conversation_history
+      : (Array.isArray(req.body?.history) ? req.body.history : []);
     const shopId = req.user.shop_id;
     const user = req.user;
+    const priorTurns = normalizeHistory(history);
+    const withTurn = (replyText) => normalizeHistory([
+      ...priorTurns,
+      { role: 'user', text: String(message || '').trim() },
+      { role: 'model', text: replyText }
+    ]);
 
     if (!message || typeof message !== 'string' || !message.trim()) {
       return res.status(400).json({
@@ -359,6 +456,7 @@ async function processChat(req, res) {
         message: replyText,
         status: cancelled ? 'CANCELLED' : 'NOT_FOUND',
         token,
+        conversation_history: withTurn(replyText),
         timestamp: new Date().toISOString()
       });
     }
@@ -367,6 +465,20 @@ async function processChat(req, res) {
     const confirmMatch = trimmedMessage.match(/(?:confirm|approve|execute|yes)?\s*(CONF-[A-F0-9]{8})\b/i);
     if (confirmMatch && (trimmedMessage.toLowerCase().includes('confirm') || trimmedMessage.toLowerCase().includes('approve') || trimmedMessage.toUpperCase().startsWith('CONF-'))) {
       const token = confirmMatch[1].toUpperCase();
+
+      // Same rule as POST /api/agent/confirm (owner only) — typing the token must not bypass RBAC.
+      if (isCashier(user)) {
+        const deniedText = 'Only the store owner can confirm product deletions or stock adjustments.';
+        return res.json({
+          success: false,
+          message: deniedText,
+          status: 'FORBIDDEN',
+          error: deniedText,
+          conversation_history: withTurn(deniedText),
+          timestamp: new Date().toISOString()
+        });
+      }
+
       try {
         const executionResult = await executeConfirmedAction(token, shopId, user.id);
         await updateConfirmationStatus(token, 'CONFIRMED');
@@ -394,6 +506,7 @@ async function processChat(req, res) {
           action_executed: executionResult,
           tools_executed: [],
           model: GEMINI_MODEL,
+          conversation_history: withTurn(replyText),
           timestamp: new Date().toISOString()
         });
       } catch (err) {
@@ -420,121 +533,89 @@ async function processChat(req, res) {
       [shopId]
     );
 
-    const systemInstruction = buildSystemInstruction(user, shop) + 
-      `\nCurrent Live Store Snapshot: Total Catalog Items: ${catalogSummary?.total_products || 0}, On-Hand Physical Units: ${catalogSummary?.total_units || 0}, Items Low in Stock: ${catalogSummary?.low_stock_items || 0}.`;
+    const systemInstruction = buildSystemInstruction(user, shop) +
+      `\n\nLIVE STORE SNAPSHOT: ${catalogSummary?.total_products || 0} catalog items, ${catalogSummary?.total_units || 0} units on hand, ${catalogSummary?.low_stock_items || 0} items at or below their low-stock threshold.`;
 
-    // Format chat contents according to Gemini API specs
-    const contents = [];
+    // Cashiers are never offered the mutation tools
+    const toolDeclarations = isCashier(user) ? retailToolDeclarations : allToolDeclarations;
 
-    // Append up to last 6 messages from conversation history for context
-    if (Array.isArray(history)) {
-      const recentHistory = history.slice(-6);
-      for (const entry of recentHistory) {
-        if (entry.role && entry.text) {
-          contents.push({
-            role: entry.role === 'model' ? 'model' : 'user',
-            parts: [{ text: entry.text }]
-          });
-        }
-      }
-    }
-
-    // Append current user message
-    contents.push({
-      role: 'user',
-      parts: [{ text: trimmedMessage }]
-    });
+    // Gemini contents: prior turns + current user message
+    const contents = priorTurns.map(t => ({ role: t.role, parts: [{ text: t.text }] }));
+    contents.push({ role: 'user', parts: [{ text: trimmedMessage }] });
 
     let aiReply = '';
     const toolsExecuted = [];
     let activeConfirmation = null;
-    let tokensEstimate = Math.ceil((trimmedMessage.length + 100) / 4);
+    let tokensEstimate = 0;
 
     try {
-      // 1. Initial call with tools declarations enabled
-      const response = await generateContent({
-        contents,
-        systemInstruction,
-        tools: [{ functionDeclarations: allToolDeclarations }],
-        timeoutMs: 25000
-      });
+      // Agent loop: the model may request several tools per round and several rounds
+      // (e.g. look a product up, then check its stock). Every functionCall gets a
+      // functionResponse, in order, in a single turn — as the Gemini API requires.
+      for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+        const isLastRound = round === MAX_TOOL_ROUNDS;
+        const response = await generateContent({
+          contents,
+          systemInstruction,
+          tools: [{ functionDeclarations: toolDeclarations }],
+          timeoutMs: 25000
+        });
+        tokensEstimate += response?.usageMetadata?.totalTokenCount || 0;
 
-      const firstCandidate = response.candidates?.[0];
-      const functionCallPart = firstCandidate?.content?.parts?.find(p => p.functionCall);
+        const candidate = response.candidates?.[0];
+        const calls = (candidate?.content?.parts || []).filter(p => p.functionCall);
 
-      if (functionCallPart?.functionCall) {
-        // Autonomous Tool Execution requested by Gemini!
-        const { name, args } = functionCallPart.functionCall;
-        const toolResult = await executeRetailTool(name, args || {}, shopId, user.id);
-        toolsExecuted.push({ name, args, result: toolResult });
-
-        if (toolResult?.requires_confirmation) {
-          activeConfirmation = toolResult;
+        if (calls.length === 0 || isLastRound) {
+          aiReply = extractCandidateText(candidate);
+          break;
         }
 
-        // 2. Multi-turn synthesis: send tool output back to model for final customer explanation
-        try {
-          const functionFollowupContents = [
-            ...contents,
-            firstCandidate.content,
-            {
-              role: 'user',
-              parts: [
-                {
-                  functionResponse: {
-                    name,
-                    response: {
-                      output: toolResult
-                    }
-                  }
-                }
-              ]
-            }
-          ];
-
-          const synthResponse = await generateContent({
-            contents: functionFollowupContents,
-            systemInstruction,
-            tools: [{ functionDeclarations: allToolDeclarations }],
-            timeoutMs: 25000
-          });
-
-          aiReply = synthResponse.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          tokensEstimate = (response?.usageMetadata?.totalTokenCount || 0) + (synthResponse?.usageMetadata?.totalTokenCount || 0);
-          
-          if (!aiReply || !aiReply.trim()) {
-            aiReply = formatToolResultToHumanReadable(name, toolResult);
+        contents.push(candidate.content);
+        const responseParts = [];
+        for (const part of calls) {
+          const { name, args } = part.functionCall;
+          const toolResult = await runToolCall(name, args, shopId, user);
+          toolsExecuted.push({ name, args: args || {}, result: toolResult });
+          if (toolResult?.requires_confirmation) {
+            activeConfirmation = toolResult;
           }
-        } catch (synthErr) {
-          console.warn('[Tool Synthesis Fallback]:', synthErr.message);
-          aiReply = formatToolResultToHumanReadable(name, toolResult);
+          responseParts.push({ functionResponse: { name, response: { output: toolResult } } });
         }
-      } else {
-        aiReply = firstCandidate?.content?.parts?.[0]?.text || 'No response returned by AI agent.';
-        tokensEstimate = response?.usageMetadata?.totalTokenCount || tokensEstimate;
+        contents.push({ role: 'user', parts: responseParts });
+      }
+
+      if (!aiReply) {
+        aiReply = toolsExecuted.length > 0
+          ? toolsExecuted.map(t => formatToolResultToHumanReadable(t.name, t.result)).join('\n\n')
+          : 'Sorry, I could not produce an answer for that. Could you rephrase the question?';
       }
     } catch (apiError) {
       console.warn('[Agent Tool Calling Fallback]:', apiError.message);
-      
-      // FR 18 Graceful Outage Fallback: Attempt local tool resolution from intent keywords
-      const offlineResolved = await resolveOfflineIntent(trimmedMessage, shopId, user.id);
-      if (offlineResolved) {
-        toolsExecuted.push({
-          name: offlineResolved.toolName,
-          args: offlineResolved.toolArgs,
-          result: offlineResolved.result
-        });
-        if (offlineResolved.requires_confirmation) {
-          activeConfirmation = offlineResolved.confirmation;
-        }
-        aiReply = offlineResolved.text;
+
+      if (toolsExecuted.length > 0) {
+        // Tools already ran (and may have staged a confirmation) — never re-run them offline.
+        aiReply = toolsExecuted.map(t => formatToolResultToHumanReadable(t.name, t.result)).join('\n\n');
       } else {
-        aiReply = `[Notice: Offline Mode] The AI reasoning service is temporarily operating in local fallback mode. 
+        // FR 18 Graceful Outage Fallback: Attempt local tool resolution from intent keywords
+        const offlineResolved = await resolveOfflineIntent(trimmedMessage, shopId, user.id, user.role);
+        if (offlineResolved) {
+          toolsExecuted.push({
+            name: offlineResolved.toolName,
+            args: offlineResolved.toolArgs,
+            result: offlineResolved.result
+          });
+          if (offlineResolved.requires_confirmation) {
+            activeConfirmation = offlineResolved.confirmation;
+          }
+          aiReply = offlineResolved.text;
+        } else {
+          aiReply = `[Notice: Offline Mode] The AI reasoning service is temporarily operating in local fallback mode.
 
 You can continue managing your store directly through:
 - Product & Stock: Open the "Products" tab to add, edit or adjust inventory.
 - Billing / POS: Open the "Sales" tab to record customer orders with full atomic database transactions.
 - Analytics: Open the "Dashboard" tab to view real-time KPIs and download CSV reports.`;
+        }
       }
     }
 
@@ -568,6 +649,7 @@ You can continue managing your store directly through:
       model: GEMINI_MODEL,
       latency_ms: latencyMs,
       log_id: logResult ? logResult.id : null,
+      conversation_history: withTurn(aiReply),
       timestamp: new Date().toISOString()
     };
 
@@ -794,5 +876,7 @@ module.exports = {
   getAgentLogDetails,
   getAgentAnalytics,
   buildSystemInstruction,
-  resolveOfflineIntent
+  resolveOfflineIntent,
+  normalizeHistory,
+  formatToolResultToHumanReadable
 };
