@@ -971,6 +971,16 @@ body.page-pos .rp-chat-widget { right: auto; left: 24px; transform-origin: botto
   word-wrap: break-word;
 }
 .rp-chat-msg.user .msg-bubble { background: var(--c-blue); color: #fff; border-bottom-right-radius: 4px; }
+.msg-bubble code {
+  font-family: var(--f-mono);
+  font-size: 0.8em;
+  padding: 0.05rem 0.35rem;
+  color: var(--ink);
+  background: var(--t-yellow);
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+}
+#rpBtnToggleVoiceMute[aria-pressed="true"] { color: var(--c-yellow) !important; }
 .rp-chat-msg.agent .msg-bubble, .rp-chat-msg.assistant .msg-bubble { border-bottom-left-radius: 4px; }
 .rp-tool-tag {
   align-self: flex-start;

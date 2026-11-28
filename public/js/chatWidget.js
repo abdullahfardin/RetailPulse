@@ -8,7 +8,8 @@
   let conversationHistory = [];
   let isWidgetOpen = false;
   let isSending = false;
-  let isVoiceMuted = false;
+  const MUTE_STORAGE_KEY = 'rp_voice_muted';
+  let isVoiceMuted = readMutePreference();
   let speechRecognition = null;
   let isListening = false;
 
@@ -118,6 +119,7 @@
 
     btnClear.addEventListener('click', () => {
       conversationHistory = [];
+      stopSpeaking();
       const messagesContainer = document.getElementById('rpChatMessages');
       messagesContainer.innerHTML = `
         <div class="rp-chat-msg agent">
@@ -131,14 +133,16 @@
 
     btnVoiceMute.addEventListener('click', () => {
       isVoiceMuted = !isVoiceMuted;
-      const icon = document.getElementById('rpVoiceIcon');
-      if (isVoiceMuted) {
-        icon.className = 'bi bi-volume-mute';
-        btnVoiceMute.title = 'AI Voice Muted (Click to enable)';
-      } else {
-        icon.className = 'bi bi-volume-up';
-        btnVoiceMute.title = 'AI Voice Active (Click to mute)';
-      }
+      saveMutePreference(isVoiceMuted);
+      // Muting must silence a reply that is already being spoken
+      if (isVoiceMuted) stopSpeaking();
+      renderMuteButton();
+    });
+    renderMuteButton();
+
+    // Escape closes the assistant
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isWidgetOpen) toggleWidget(false);
     });
 
     btnVoice.addEventListener('click', toggleVoiceInput);
@@ -233,6 +237,7 @@
       stopVoiceInput();
     } else {
       try {
+        stopSpeaking(); // don't let the mic transcribe the assistant's own voice
         speechRecognition.start();
       } catch (err) {
         console.warn('Speech recognition start failed:', err);
@@ -251,24 +256,65 @@
     if (voiceToast) voiceToast.classList.add('d-none');
   }
 
+  function readMutePreference() {
+    try {
+      return localStorage.getItem(MUTE_STORAGE_KEY) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function saveMutePreference(muted) {
+    try {
+      localStorage.setItem(MUTE_STORAGE_KEY, muted ? '1' : '0');
+    } catch (e) { /* storage unavailable: keep in-memory state only */ }
+  }
+
+  function renderMuteButton() {
+    const btn = document.getElementById('rpBtnToggleVoiceMute');
+    const icon = document.getElementById('rpVoiceIcon');
+    if (!btn || !icon) return;
+    icon.className = isVoiceMuted ? 'bi bi-volume-mute' : 'bi bi-volume-up';
+    btn.title = isVoiceMuted ? 'Voice replies muted (click to unmute)' : 'Voice replies on (click to mute)';
+    btn.setAttribute('aria-label', btn.title);
+    btn.setAttribute('aria-pressed', String(isVoiceMuted));
+  }
+
+  let pendingSpeechTimer = null;
+
+  function stopSpeaking() {
+    clearTimeout(pendingSpeechTimer);
+    pendingSpeechTimer = null;
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  }
+
   function speakReply(text) {
     if (!text || typeof text !== 'string') return;
     if (isVoiceMuted || !('speechSynthesis' in window)) return;
 
-    // Clean markdown and HTML for natural speech synthesis
+    // Clean markdown, HTML, tokens and emoji for natural speech synthesis
     const cleanSpeech = text
       .replace(/<[^>]*>/g, '')
       .replace(/[*_#`~]/g, '')
       .replace(/৳/g, ' Taka ')
+      .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '')
+      .replace(/^\s*[-•]\s*/gm, '')
+      .replace(/\s+/g, ' ')
       .trim();
 
     if (!cleanSpeech) return;
 
-    window.speechSynthesis.cancel(); // Cancel any ongoing vocalization
+    stopSpeaking(); // Cancel any ongoing vocalization
     const utterance = new SpeechSynthesisUtterance(cleanSpeech);
+    // Bangla replies need a Bangla voice; an English voice reads them as silence/gibberish
+    utterance.lang = /[ঀ-৿]/.test(cleanSpeech) ? 'bn-BD' : 'en-US';
     utterance.rate = 1.05;
     utterance.pitch = 1.0;
-    window.speechSynthesis.speak(utterance);
+    // Chrome drops an utterance queued in the same tick as cancel(); defer slightly
+    pendingSpeechTimer = setTimeout(() => {
+      pendingSpeechTimer = null;
+      if (!isVoiceMuted) window.speechSynthesis.speak(utterance);
+    }, 60);
   }
 
   // ================= WIDGET LIFECYCLE & MESSAGING =================
@@ -285,7 +331,7 @@
       widget.classList.add('collapsed');
       launcher.style.display = 'flex';
       if (isListening) stopVoiceInput();
-      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      stopSpeaking();
     }
   }
 
@@ -314,6 +360,10 @@
           toolsUsed,
           pendingConfirmation
         });
+
+        if (res.status === 'EXECUTED') {
+          document.dispatchEvent(new CustomEvent('rp:inventory-changed', { detail: { token: res.token || null } }));
+        }
 
         if (Array.isArray(res.conversation_history)) {
           conversationHistory = res.conversation_history;
@@ -367,7 +417,7 @@
             <button class="btn btn-sm btn-primary py-0 px-2 rounded-pill" onclick="window.rpConfirmAction('${conf.token}')">
               <i class="bi bi-check2"></i> Confirm Action
             </button>
-            <button class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-pill" onclick="this.closest('.rp-confirm-card').remove()">
+            <button class="btn btn-sm btn-outline-secondary py-0 px-2 rounded-pill" onclick="window.rpCancelAction('${conf.token}')">
               Cancel
             </button>
           </div>
@@ -424,18 +474,35 @@
       const res = await API.post('/api/agent/confirm', { token });
       if (res && res.success) {
         if (card) {
-          card.innerHTML = `<small class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Confirmed & Executed successfully!</small>`;
+          card.innerHTML = `<small class="text-success fw-bold"><i class="bi bi-check-circle-fill me-1"></i> Confirmed & executed.</small>`;
         }
-        appendMessage('agent', `Action verified: ${res.message || 'Inventory database state updated.'}`);
-      } else {
-        if (card) {
-          card.innerHTML = `<small class="text-danger"><i class="bi bi-x-circle me-1"></i> Failed: ${res ? res.error : 'Unknown error'}</small>`;
-        }
+        const detail = (res.result && typeof res.result.result === 'string') ? res.result.result : (res.message || 'Inventory updated.');
+        appendMessage('agent', `✅ ${detail}`);
+        speakReply(detail);
+        // Let open pages (inventory table, dashboard) pick up the change
+        document.dispatchEvent(new CustomEvent('rp:inventory-changed', { detail: { token } }));
+      } else if (card) {
+        card.innerHTML = `<small class="text-danger"><i class="bi bi-x-circle me-1"></i> Failed: ${escapeHtml(res ? res.error : 'Unknown error')}</small>`;
       }
     } catch (err) {
       if (card) {
-        card.innerHTML = `<small class="text-danger"><i class="bi bi-x-circle me-1"></i> Error: ${err.message}</small>`;
+        card.innerHTML = `<small class="text-danger"><i class="bi bi-x-circle me-1"></i> ${escapeHtml(err.message)}</small>`;
       }
+    }
+  };
+
+  // Cancel must release the staged action on the server, not just hide the card
+  window.rpCancelAction = async function (token) {
+    const card = document.getElementById(`cardConf_${token}`);
+    if (card) {
+      card.innerHTML = `<small class="text-muted"><span class="spinner-border spinner-border-sm me-1"></span> Cancelling...</small>`;
+    }
+    try {
+      await API.post('/api/agent/confirm', { token, confirm: false });
+      if (card) card.innerHTML = `<small class="text-muted"><i class="bi bi-x-circle me-1"></i> Cancelled — nothing was changed.</small>`;
+    } catch (err) {
+      // Already expired / handled tokens are fine to treat as cancelled
+      if (card) card.innerHTML = `<small class="text-muted"><i class="bi bi-x-circle me-1"></i> Cancelled — nothing was changed.</small>`;
     }
   };
 
@@ -443,6 +510,7 @@
     if (!text || typeof text !== 'string') return '';
     return escapeHtml(text)
       .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`\n]+)`/g, '<code>$1</code>')
       .replace(/\n/g, '<br>');
   }
 
