@@ -1,0 +1,16 @@
+# Never upload local secrets, databases or working files to Vercel
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+*.sqlite*
+*.log
+node_modules
+scratch
+docs
+tests
+CLAUDE.md
+AGENTS.md
+.claude
+.neon

@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
@@ -19,7 +20,20 @@ app.use(cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Serve static frontend assets
+// Serverless platforms (Vercel) import the app without calling startServer(),
+// so make sure the schema/seed exists before the first API request is handled.
+let dbReady = null;
+app.use('/api', (req, res, next) => {
+  if (!dbReady) {
+    dbReady = initDatabase().catch(err => {
+      dbReady = null; // allow a retry on the next request
+      throw err;
+    });
+  }
+  dbReady.then(() => next(), next);
+});
+
+// Serve static frontend assets (on Vercel, public/** is served by the CDN instead)
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // Health check endpoint
@@ -70,7 +84,7 @@ async function startServer() {
       console.log(` RetailPulse Backend Server Running!`);
       console.log(` URL: http://localhost:${PORT}`);
       console.log(` Environment: ${process.env.NODE_ENV || 'development'}`);
-      console.log(` Database: SQLite (ACID Compliant)`);
+      console.log(` Database: Neon Postgres (branch: ${process.env.NEON_BRANCH || 'unknown'})`);
       console.log(` Auth & Product Modules: ACTIVE (Abdullah Al Junaed)`);
       console.log(` Sales & Billing Module: ACTIVE (Nazrin Sultana Omi)`);
       console.log(` Dashboard & Analytics:  ACTIVE (Md Ebrahim Hossen)`);
@@ -87,4 +101,7 @@ if (require.main === module) {
   startServer();
 }
 
-module.exports = { app, startServer };
+// Default export is the Express app (required by Vercel); named exports kept for tests/scripts.
+module.exports = app;
+module.exports.app = app;
+module.exports.startServer = startServer;
