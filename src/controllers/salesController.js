@@ -21,7 +21,14 @@ async function createSale(req, res) {
     });
   }
 
-  const discountAmount = parseFloat(discount) > 0 ? parseFloat(discount) : 0;
+  const parsedDiscount = parseFloat(discount);
+  if (discount !== undefined && discount !== null && discount !== '' && (!Number.isFinite(parsedDiscount) || parsedDiscount < 0)) {
+    return res.status(400).json({
+      success: false,
+      error: 'Discount must be a non-negative amount.'
+    });
+  }
+  const discountAmount = parsedDiscount > 0 ? Math.round(parsedDiscount * 100) / 100 : 0;
   const paymentMethod = payment_method && ['cash', 'card', 'mfs', 'bkash', 'nagad'].includes(payment_method.toLowerCase())
     ? payment_method.toLowerCase()
     : 'cash';
@@ -69,6 +76,14 @@ async function createSale(req, res) {
       quantity: qty,
       unitPrice: product.selling_price,
       lineTotal
+    });
+  }
+
+  // A discount larger than the bill would record a fake discount figure in reports
+  if (discountAmount > calculatedSubtotal) {
+    return res.status(400).json({
+      success: false,
+      error: `Discount (৳${discountAmount.toFixed(2)}) cannot exceed the subtotal (৳${calculatedSubtotal.toFixed(2)}).`
     });
   }
 

@@ -87,6 +87,9 @@ function setupEventListeners() {
     }
   });
 
+  // Stock changed elsewhere (AI assistant confirmed an adjustment / deletion)
+  document.addEventListener('rp:inventory-changed', loadCatalog);
+
   // Discount input change
   document.getElementById('cartDiscountInput').addEventListener('input', updateCartSummary);
 
@@ -136,6 +139,7 @@ async function loadCatalog() {
     const res = await API.get('/api/products');
     if (res.success) {
       catalogProducts = res.products || [];
+      syncCartWithCatalog();
       renderProductGrid();
     }
   } catch (err) {
@@ -206,6 +210,25 @@ function renderProductGrid() {
 }
 
 // ================= CART MANAGEMENT =================
+
+// Keep cart lines pointing at fresh product data (stock / price) after a catalog reload
+function syncCartWithCatalog() {
+  if (cart.length === 0) return;
+  let changed = false;
+  cart = cart.reduce((kept, item) => {
+    const fresh = catalogProducts.find(p => p.id === item.product.id);
+    if (!fresh || fresh.stock_quantity <= 0) {
+      changed = true;
+      return kept;
+    }
+    const quantity = Math.min(item.quantity, fresh.stock_quantity);
+    if (quantity !== item.quantity) changed = true;
+    kept.push({ product: fresh, quantity });
+    return kept;
+  }, []);
+  renderCart();
+  if (changed) showToast('Cart updated to match current stock levels.', true);
+}
 
 function addToCart(productId) {
   const product = catalogProducts.find(p => p.id === productId);
@@ -317,10 +340,15 @@ function renderCart() {
   updateCartSummary();
 }
 
+function getDiscountValue() {
+  const v = parseFloat(document.getElementById('cartDiscountInput').value);
+  return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
 function updateCartSummary() {
   const subtotal = cart.reduce((sum, item) => sum + (item.product.selling_price * item.quantity), 0);
-  const discountInput = parseFloat(document.getElementById('cartDiscountInput').value) || 0;
-  const grandTotal = Math.max(0, subtotal - discountInput);
+  const discountInput = getDiscountValue();
+  const grandTotal = Math.max(0, subtotal - Math.min(discountInput, subtotal));
 
   document.getElementById('summarySubtotal').textContent = `৳${subtotal.toFixed(2)}`;
   document.getElementById('summaryGrandTotal').textContent = `৳${grandTotal.toFixed(2)}`;
@@ -335,7 +363,16 @@ async function handleCheckout() {
   }
 
   const customerName = document.getElementById('cartCustomerName').value.trim() || 'Walk-in Customer';
-  const discount = parseFloat(document.getElementById('cartDiscountInput').value) || 0;
+  const discount = getDiscountValue();
+  const subtotal = cart.reduce((sum, item) => sum + (item.product.selling_price * item.quantity), 0);
+  if (parseFloat(document.getElementById('cartDiscountInput').value) < 0) {
+    showToast('Discount cannot be negative.', true);
+    return;
+  }
+  if (discount > subtotal) {
+    showToast(`Discount (৳${discount.toFixed(2)}) cannot exceed the subtotal (৳${subtotal.toFixed(2)}).`, true);
+    return;
+  }
   const paymentMethod = document.querySelector('input[name="cartPaymentMethod"]:checked').value;
 
   const items = cart.map(item => ({
@@ -376,7 +413,8 @@ async function handleCheckout() {
     showToast(err.message || 'Transaction failed. Database rolled back safely.', true);
   } finally {
     btnCheckout.disabled = false;
-    btnCheckout.innerHTML = '<i class="bi bi-check2-circle fs-5 me-1"></i> Complete Sale & Print Bill';
+    btnCheckout.disabled = cart.length === 0;
+    btnCheckout.innerHTML = '<i class="bi bi-bag-check fs-5"></i> Complete Sale & Print Bill';
   }
 }
 
@@ -389,9 +427,10 @@ function renderReceiptModal(sale) {
   document.getElementById('rcptShopPhone').textContent = `Tel: ${shop.phone || '+8801700000000'}`;
 
   document.getElementById('rcptInvoiceNumber').textContent = sale.invoice_number;
-  document.getElementById('rcptDate').textContent = new Date(sale.created_at || Date.now()).toLocaleString();
-  document.getElementById('rcptCashier').textContent = user.name || 'Nazrin Sultana Omi';
-  document.getElementById('rcptCustomer').textContent = sale.customer_name;
+  document.getElementById('rcptDate').textContent = API.formatDateTime(sale.created_at || new Date());
+  // Past receipts must show who actually rang the sale, not whoever is logged in now
+  document.getElementById('rcptCashier').textContent = sale.cashier_name || user.name || 'Cashier';
+  document.getElementById('rcptCustomer').textContent = sale.customer_name || 'Walk-in Customer';
 
   const tbody = document.getElementById('rcptItemsBody');
   tbody.innerHTML = (sale.items || []).map(it => `
@@ -404,7 +443,7 @@ function renderReceiptModal(sale) {
   `).join('');
 
   document.getElementById('rcptSubtotal').textContent = `৳${sale.subtotal.toFixed(2)}`;
-  document.getElementById('rcptDiscount').textContent = `-৳${sale.discount.toFixed(2)}`;
+  document.getElementById('rcptDiscount').textContent = `-৳${(sale.discount || 0).toFixed(2)}`;
   document.getElementById('rcptGrandTotal').textContent = `৳${sale.total_amount.toFixed(2)}`;
   document.getElementById('rcptPaymentMethod').textContent = sale.payment_method;
 
@@ -438,7 +477,7 @@ async function openSalesHistory() {
     tbody.innerHTML = `
       <tr>
         <td colspan="8" class="text-center py-4 text-danger">
-          <i class="bi bi-exclamation-circle me-1"></i> Failed to load sales history: ${err.message}
+          <i class="bi bi-exclamation-circle me-1"></i> Failed to load sales history: ${escapeHtml(err.message)}
         </td>
       </tr>
     `;
@@ -462,8 +501,8 @@ function renderHistoryTable(sales) {
   tbody.innerHTML = sales.map(s => `
     <tr>
       <td class="font-monospace fw-semibold text-primary">${escapeHtml(s.invoice_number)}</td>
-      <td class="small text-muted">${new Date(s.created_at).toLocaleString()}</td>
-      <td class="fw-semibold text-dark">${escapeHtml(s.customer_name)}</td>
+      <td class="small text-muted">${API.formatDateTime(s.created_at)}</td>
+      <td class="fw-semibold text-dark">${escapeHtml(s.customer_name || 'Walk-in Customer')}</td>
       <td class="small text-muted">${escapeHtml(s.cashier_name || 'Owner')}</td>
       <td class="text-center">
         <span class="badge badge-creamy">${s.total_units_sold || s.total_items || 0} units</span>
@@ -484,8 +523,8 @@ function renderHistoryTable(sales) {
 function filterHistoryTable() {
   const search = document.getElementById('historySearchInput').value.trim().toLowerCase();
   const filtered = allHistorySales.filter(s =>
-    s.invoice_number.toLowerCase().includes(search) ||
-    s.customer_name.toLowerCase().includes(search)
+    String(s.invoice_number || '').toLowerCase().includes(search) ||
+    String(s.customer_name || '').toLowerCase().includes(search)
   );
   renderHistoryTable(filtered);
 }
@@ -503,8 +542,8 @@ async function viewPastReceipt(saleId) {
 }
 
 function escapeHtml(str) {
-  if (!str) return '';
-  return str.replace(/[&<>'"]/g, tag => ({
+  if (str === null || str === undefined) return '';
+  return String(str).replace(/[&<>'"]/g, tag => ({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',
