@@ -68,6 +68,8 @@ HOW TO WORK
 
 CHANGES TO DATA (deleteProduct, updateStock)
 - These tools only STAGE a change and return a confirmation token like CONF-1A2B3C4D. Nothing is changed until the user confirms.
+- To stage a change you MUST call deleteProduct or updateStock in this turn. Checking stock does not stage anything. Never write a CONF- token yourself; only quote the exact token a tool returned.
+- Customer sales are recorded on the POS page, not by deducting stock. Use DEDUCT only for damaged, expired, lost or miscounted units.
 - After staging, state exactly what will change, quote the exact token from the tool result, and tell the user to press the Confirm button or reply "confirm <token>". Never say the change is done.
 - Use actionType "RESTOCK" for adding units and "DEDUCT" for removing damaged, expired or lost units. Quantity must be a positive whole number; if it is missing, ask for it.
 ${roleRules}
@@ -107,6 +109,29 @@ function normalizeHistory(history) {
 
   while (turns.length && turns[0].role !== 'user') turns.shift();
   return turns.slice(-MAX_HISTORY_TURNS);
+}
+
+const TOKEN_PATTERN = /CONF-[A-F0-9]{8}/gi;
+
+const TOKEN_CORRECTION_PROMPT = 'SYSTEM CHECK (not written by the user): your reply quotes a confirmation token, ' +
+  'but no change was staged in this turn. Tokens exist only when the deleteProduct or updateStock tool returns one. ' +
+  'If you have the product and a positive quantity, call the correct tool now and answer using only the token it returns. ' +
+  'If details are missing, ask the user for them and do not mention any token.';
+
+const UNSTAGED_CHANGE_REPLY = 'I could not stage that change, so nothing is waiting for confirmation yet. ' +
+  'Please ask again with the product and quantity, for example: "deduct 5 Coca-Cola (BEV-001), damaged".';
+
+/** Tokens quoted in the reply that were neither returned by a tool this turn nor still pending for this shop. */
+function findFabricatedTokens(text, toolsExecuted, shopId) {
+  const quoted = (String(text || '').match(TOKEN_PATTERN) || []).map(t => t.toUpperCase());
+  if (quoted.length === 0) return [];
+  const real = new Set(
+    toolsExecuted
+      .map(t => t.result && t.result.token)
+      .filter(Boolean)
+      .map(t => String(t).toUpperCase())
+  );
+  return [...new Set(quoted.filter(t => !real.has(t) && !getPendingConfirmation(t, shopId)))];
 }
 
 /** Join every visible text part of a candidate (skips thought parts). */
@@ -556,6 +581,7 @@ async function processChat(req, res) {
     const toolsExecuted = [];
     let activeConfirmation = null;
     let tokensEstimate = 0;
+    let tokenCorrectionUsed = false;
 
     try {
       // Agent loop: the model may request several tools per round and several rounds
@@ -575,7 +601,19 @@ async function processChat(req, res) {
         const calls = (candidate?.content?.parts || []).filter(p => p.functionCall);
 
         if (calls.length === 0 || isLastRound) {
-          aiReply = extractCandidateText(candidate);
+          const text = extractCandidateText(candidate);
+          const fabricated = findFabricatedTokens(text, toolsExecuted, shopId);
+
+          // The model sometimes "stages" a change in prose (inventing a CONF- token) without
+          // calling the tool. Give it one corrective round to actually call the tool.
+          if (fabricated.length > 0 && !tokenCorrectionUsed && !isLastRound && !isCashier(user)) {
+            tokenCorrectionUsed = true;
+            contents.push(candidate.content);
+            contents.push({ role: 'user', parts: [{ text: TOKEN_CORRECTION_PROMPT }] });
+            continue;
+          }
+
+          aiReply = fabricated.length > 0 ? UNSTAGED_CHANGE_REPLY : text;
           break;
         }
 
