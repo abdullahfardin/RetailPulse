@@ -136,6 +136,75 @@ const sensitiveToolDeclarations = [
 const allToolDeclarations = [...retailToolDeclarations, ...sensitiveToolDeclarations];
 
 /**
+ * Resolve a product from a free-text identifier, most specific match first:
+ * exact SKU -> exact name -> single partial match.
+ * Several partial matches are reported as ambiguous instead of silently
+ * picking one (critical for delete / stock mutations).
+ */
+async function resolveProduct(identifier, shopId, columns) {
+  const clean = String(identifier || '').trim();
+  if (!clean) {
+    return { product: null, candidates: [] };
+  }
+
+  const bySku = await db.getAsync(
+    `SELECT ${columns} FROM products WHERE shop_id = ? AND UPPER(sku) = UPPER(?) LIMIT 1`,
+    [shopId, clean]
+  );
+  if (bySku) {
+    return { product: bySku, candidates: [] };
+  }
+
+  // Several products can share a name (e.g. same item imported twice) — that is ambiguous too
+  const byName = await db.allAsync(
+    `SELECT ${columns} FROM products WHERE shop_id = ? AND LOWER(name) = LOWER(?) LIMIT 6`,
+    [shopId, clean]
+  );
+  if (byName.length === 1) {
+    return { product: byName[0], candidates: [] };
+  }
+  if (byName.length > 1) {
+    return { product: null, candidates: byName };
+  }
+
+  const partial = await db.allAsync(
+    `SELECT ${columns} FROM products
+     WHERE shop_id = ? AND (name LIKE ? OR sku LIKE ?)
+     ORDER BY LENGTH(name) ASC
+     LIMIT 6`,
+    [shopId, `%${clean}%`, `%${clean}%`]
+  );
+  if (partial.length === 1) {
+    return { product: partial[0], candidates: [] };
+  }
+  return { product: null, candidates: partial };
+}
+
+function notFoundOrAmbiguous(identifier, candidates, extra = {}) {
+  if (candidates.length > 1) {
+    return {
+      found: false,
+      ambiguous: true,
+      ...extra,
+      error: `"${identifier}" matches ${candidates.length} products. Ask the user which one they mean (by SKU).`,
+      candidates: candidates.map(c => ({ sku: c.sku, name: c.name, stock_quantity: c.stock_quantity }))
+    };
+  }
+  return {
+    found: false,
+    ...extra,
+    error: `Product matching "${identifier}" was not found in catalog.`,
+    message: `Product matching "${identifier}" was not found in catalog.`
+  };
+}
+
+function clampLimit(value, fallback = 5, max = 20) {
+  const n = parseInt(value, 10);
+  if (isNaN(n) || n <= 0) return fallback;
+  return Math.min(n, max);
+}
+
+/**
  * Tool Execution Handlers (Database Queries scoped to authenticated shopId)
  */
 const toolExecutors = {
@@ -170,20 +239,13 @@ const toolExecutors = {
    * Check stock of specific item
    */
   async checkStock({ identifier }, shopId) {
-    const clean = (identifier || '').trim();
-    const product = await db.getAsync(
-      `SELECT id, sku, name, category, cost_price, selling_price, stock_quantity, min_stock_threshold, unit
-       FROM products
-       WHERE shop_id = ? AND (sku = ? OR name LIKE ?)
-       LIMIT 1`,
-      [shopId, clean, `%${clean}%`]
+    const { product, candidates } = await resolveProduct(
+      identifier, shopId,
+      'id, sku, name, category, cost_price, selling_price, stock_quantity, min_stock_threshold, unit'
     );
 
     if (!product) {
-      return {
-        found: false,
-        message: `Product matching "${identifier}" was not found in catalog.`
-      };
+      return notFoundOrAmbiguous(identifier, candidates);
     }
 
     return {
@@ -233,6 +295,7 @@ const toolExecutors = {
    * Low stock alerts and reorder hints
    */
   async getLowStockProducts({ limit = 5 }, shopId) {
+    limit = clampLimit(limit);
     const rows = await db.allAsync(
       `SELECT sku, name, category, stock_quantity, min_stock_threshold, cost_price, unit,
               (min_stock_threshold - stock_quantity) as deficit,
@@ -261,6 +324,7 @@ const toolExecutors = {
    * Best selling products
    */
   async getTopSellingProducts({ limit = 5 }, shopId) {
+    limit = clampLimit(limit);
     const rows = await db.allAsync(
       `SELECT p.sku, p.name, p.category, p.unit,
               COALESCE(SUM(si.quantity), 0) as units_sold,
@@ -336,18 +400,10 @@ const toolExecutors = {
    * Stages action into pending confirmations instead of direct execution
    */
   async deleteProduct({ identifier, reason }, shopId, userId = null) {
-    const clean = (identifier || '').trim();
-    const product = await db.getAsync(
-      `SELECT id, sku, name, stock_quantity FROM products WHERE shop_id = ? AND (sku = ? OR name LIKE ?) LIMIT 1`,
-      [shopId, clean, `%${clean}%`]
-    );
+    const { product, candidates } = await resolveProduct(identifier, shopId, 'id, sku, name, stock_quantity');
 
     if (!product) {
-      return {
-        success: false,
-        requires_confirmation: false,
-        error: `Product matching "${identifier}" not found in catalog.`
-      };
+      return notFoundOrAmbiguous(identifier, candidates, { success: false, requires_confirmation: false });
     }
 
     const summary = `Permanently delete product "${product.name}" (${product.sku}, On-hand: ${product.stock_quantity})${reason ? ` - Reason: ${reason}` : ''}`;
@@ -374,18 +430,10 @@ const toolExecutors = {
    * Stages adjustment into pending confirmations instead of direct execution
    */
   async updateStock({ identifier, actionType, quantity, reason }, shopId, userId = null) {
-    const clean = (identifier || '').trim();
-    const product = await db.getAsync(
-      `SELECT id, sku, name, stock_quantity FROM products WHERE shop_id = ? AND (sku = ? OR name LIKE ?) LIMIT 1`,
-      [shopId, clean, `%${clean}%`]
-    );
+    const { product, candidates } = await resolveProduct(identifier, shopId, 'id, sku, name, stock_quantity');
 
     if (!product) {
-      return {
-        success: false,
-        requires_confirmation: false,
-        error: `Product matching "${identifier}" not found in catalog.`
-      };
+      return notFoundOrAmbiguous(identifier, candidates, { success: false, requires_confirmation: false });
     }
 
     const qty = parseInt(quantity, 10);
@@ -397,8 +445,8 @@ const toolExecutors = {
       };
     }
 
-    const act = (actionType || 'RESTOCK').toUpperCase();
-    const isDeduct = act === 'DEDUCT';
+    const act = String(actionType || 'RESTOCK').trim().toUpperCase();
+    const isDeduct = ['DEDUCT', 'REMOVE', 'SUBTRACT', 'REDUCE', 'DAMAGE', 'DAMAGED', 'WRITE_OFF'].includes(act);
     const summary = `${isDeduct ? 'Deduct' : 'Restock'} ${qty} units for "${product.name}" (Current stock: ${product.stock_quantity})${reason ? ` - Reason: ${reason}` : ''}`;
 
     const pending = createPendingConfirmation(shopId, userId, 'updateStock', {
