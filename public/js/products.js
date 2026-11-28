@@ -4,6 +4,7 @@ let currentProductList = [];
 let productModalInstance = null;
 let adjustModalInstance = null;
 let toastInstance = null;
+let productsRequestSeq = 0;
 
 document.addEventListener('DOMContentLoaded', async () => {
   // 1. Verify Authentication
@@ -24,6 +25,13 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // 4. Setup Event Listeners
   setupEventListeners();
+
+  // Refresh when the AI assistant confirms a stock change or deletion
+  document.addEventListener('rp:inventory-changed', () => {
+    loadStats();
+    loadCategories();
+    loadProducts();
+  });
 
   // 5. Initial Data Load
   await Promise.all([
@@ -182,17 +190,21 @@ async function loadProducts() {
   if (status) params.push(`status=${encodeURIComponent(status)}`);
   query += params.join('&');
 
+  // Debounced searches can resolve out of order; only the newest request may render
+  const requestId = ++productsRequestSeq;
   try {
     const res = await API.get(query);
+    if (requestId !== productsRequestSeq) return;
     if (res.success) {
       currentProductList = res.products || [];
       renderProductsTable(currentProductList);
     }
   } catch (err) {
+    if (requestId !== productsRequestSeq) return;
     tbody.innerHTML = `
       <tr>
         <td colspan="8" class="text-center py-4 text-danger">
-          <i class="bi bi-exclamation-circle me-1"></i> Failed to load products: ${err.message}
+          <i class="bi bi-exclamation-circle me-1"></i> Failed to load products: ${escapeHtml(err.message)}
         </td>
       </tr>
     `;
@@ -258,7 +270,7 @@ function renderProductsTable(products) {
               <button class="btn btn-outline-primary" title="Edit Product Details" onclick="openEditProductModal(${p.id})">
                 <i class="bi bi-pencil"></i>
               </button>
-              <button class="btn btn-outline-danger" title="Delete Product" onclick="confirmDeleteProduct(${p.id}, '${escapeHtml(p.name)}')">
+              <button class="btn btn-outline-danger" title="Delete Product" onclick="confirmDeleteProduct(${p.id})">
                 <i class="bi bi-trash3"></i>
               </button>
             </div>
@@ -326,7 +338,11 @@ async function handleProductFormSubmit(e) {
     unit: document.getElementById('prodUnit').value.trim() || 'pcs',
     cost_price: parseFloat(document.getElementById('prodCostPrice').value),
     selling_price: parseFloat(document.getElementById('prodSellingPrice').value),
-    min_stock_threshold: parseInt(document.getElementById('prodMinThreshold').value, 10) || 5
+    // 0 is a valid threshold ("never alert"); only fall back to 5 when the field is blank/invalid
+    min_stock_threshold: (() => {
+      const v = parseInt(document.getElementById('prodMinThreshold').value, 10);
+      return Number.isNaN(v) || v < 0 ? 5 : v;
+    })()
   };
 
   if (!isEdit) {
@@ -423,7 +439,9 @@ async function handleAdjustStockSubmit(e) {
   }
 }
 
-async function confirmDeleteProduct(id, name) {
+async function confirmDeleteProduct(id) {
+  const product = currentProductList.find(p => p.id === id);
+  const name = product ? product.name : `#${id}`;
   if (confirm(`Are you sure you want to delete "${name}" from inventory? This action cannot be undone.`)) {
     try {
       const res = await API.delete(`/api/products/${id}`);
@@ -431,17 +449,17 @@ async function confirmDeleteProduct(id, name) {
         showToast(`Product "${name}" deleted.`);
         await Promise.all([loadStats(), loadCategories(), loadProducts()]);
       } else {
-        alert(res.error || 'Failed to delete product.');
+        showToast(res.error || 'Failed to delete product.', true);
       }
     } catch (err) {
-      alert(err.message || 'Error deleting product.');
+      showToast(err.message || 'Error deleting product.', true);
     }
   }
 }
 
 function escapeHtml(str) {
-  if (!str) return '';
-  return str.replace(/[&<>'"]/g, tag => ({
+  if (str === null || str === undefined) return '';
+  return String(str).replace(/[&<>'"]/g, tag => ({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',
