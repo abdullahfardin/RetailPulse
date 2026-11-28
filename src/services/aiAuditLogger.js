@@ -223,7 +223,7 @@ async function getAuditSummary(shopId) {
        COALESCE(SUM(CASE WHEN requires_confirmation = 1 THEN 1 ELSE 0 END), 0) as safety_gated_actions,
        COALESCE(SUM(CASE WHEN confirmation_status = 'CONFIRMED' THEN 1 ELSE 0 END), 0) as confirmed_actions,
        COALESCE(SUM(CASE WHEN confirmation_status = 'CANCELLED' THEN 1 ELSE 0 END), 0) as cancelled_actions,
-       COALESCE(ROUND(AVG(latency_ms), 1), 0) as avg_latency_ms
+       COALESCE(ROUND(AVG(latency_ms)::numeric, 1), 0) as avg_latency_ms
      FROM ai_action_logs
      WHERE shop_id = ?`,
     [shopId]

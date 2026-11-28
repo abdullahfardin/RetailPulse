@@ -149,14 +149,9 @@ async function executeConfirmedAction(token, shopId, userId) {
         throw new Error('Product not found or already deleted in this shop.');
       }
 
-      await db.runAsync('BEGIN TRANSACTION;');
-      try {
+      await db.transaction(async () => {
         await db.runAsync('DELETE FROM products WHERE id = ? AND shop_id = ?', [product.id, shopId]);
-        await db.runAsync('COMMIT;');
-      } catch (err) {
-        await db.runAsync('ROLLBACK;');
-        throw err;
-      }
+      });
 
       return {
         action: 'deleteProduct',
@@ -196,8 +191,7 @@ async function executeConfirmedAction(token, shopId, userId) {
         newStock = previousStock + qty;
       }
 
-      await db.runAsync('BEGIN TRANSACTION;');
-      try {
+      await db.transaction(async () => {
         await db.runAsync(
           'UPDATE products SET stock_quantity = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND shop_id = ?',
           [newStock, product.id, shopId]
@@ -216,11 +210,7 @@ async function executeConfirmedAction(token, shopId, userId) {
             userId
           ]
         );
-        await db.runAsync('COMMIT;');
-      } catch (err) {
-        await db.runAsync('ROLLBACK;');
-        throw err;
-      }
+      });
 
       return {
         action: 'updateStock',

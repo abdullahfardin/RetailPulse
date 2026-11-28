@@ -1,4 +1,4 @@
-const { db } = require('../config/database');
+const { db, localDate } = require('../config/database');
 
 /**
  * Format Date to YYYY-MM-DD in local time
@@ -50,7 +50,7 @@ async function getProductDailyTimeSeries(shopId, productId, daysBack = 30) {
 
   // 2. Query discrete sales records grouped by date
   const salesRows = await db.allAsync(
-    `SELECT date(s.created_at, 'localtime') as sale_date,
+    `SELECT to_char(${localDate('s.created_at')}, 'YYYY-MM-DD') as sale_date,
             COALESCE(SUM(si.quantity), 0) as quantity_sold,
             COALESCE(SUM(si.total_price), 0) as daily_revenue,
             COUNT(DISTINCT s.id) as order_count
@@ -58,8 +58,8 @@ async function getProductDailyTimeSeries(shopId, productId, daysBack = 30) {
      JOIN sale_items si ON s.id = si.sale_id
      WHERE s.shop_id = ? 
        AND si.product_id = ?
-       AND s.created_at >= datetime('now', '-' || ? || ' days')
-     GROUP BY date(s.created_at, 'localtime')
+       AND s.created_at >= now() - (?::int * interval '1 day')
+     GROUP BY 1
      ORDER BY sale_date ASC`,
     [shopId, productId, daysBack]
   );
@@ -149,7 +149,7 @@ async function getProductDailyTimeSeries(shopId, productId, daysBack = 30) {
  */
 async function getCategoryAggregatedTimeSeries(shopId, category, daysBack = 30) {
   const salesRows = await db.allAsync(
-    `SELECT date(s.created_at, 'localtime') as sale_date,
+    `SELECT to_char(${localDate('s.created_at')}, 'YYYY-MM-DD') as sale_date,
             COALESCE(SUM(si.quantity), 0) as quantity_sold,
             COALESCE(SUM(si.total_price), 0) as daily_revenue
      FROM sales s
@@ -157,8 +157,8 @@ async function getCategoryAggregatedTimeSeries(shopId, category, daysBack = 30) 
      JOIN products p ON si.product_id = p.id
      WHERE s.shop_id = ? 
        AND p.category = ?
-       AND s.created_at >= datetime('now', '-' || ? || ' days')
-     GROUP BY date(s.created_at, 'localtime')
+       AND s.created_at >= now() - (?::int * interval '1 day')
+     GROUP BY 1
      ORDER BY sale_date ASC`,
     [shopId, category, daysBack]
   );

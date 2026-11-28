@@ -1,4 +1,4 @@
-const { db } = require('../config/database');
+const { db, localDate, LOCAL_TODAY } = require('../config/database');
 
 /**
  * Get Key Performance Indicators (KPIs) for the store dashboard
@@ -15,7 +15,7 @@ async function getDashboardStats(req, res) {
         COALESCE(SUM(total_amount), 0) as today_revenue,
         COALESCE(SUM(discount), 0) as today_discounts
       FROM sales
-      WHERE shop_id = ? AND date(created_at, 'localtime') = date('now', 'localtime')
+      WHERE shop_id = ? AND ${localDate('created_at')} = ${LOCAL_TODAY}
     `, [shopId]);
 
     // 2. All-time Sales stats
@@ -75,12 +75,12 @@ async function getSalesTrend(req, res) {
 
     const rows = await db.allAsync(`
       SELECT
-        date(created_at, 'localtime') as sale_date,
+        to_char(${localDate('created_at')}, 'YYYY-MM-DD') as sale_date,
         COUNT(id) as order_count,
         COALESCE(SUM(total_amount), 0) as daily_revenue
       FROM sales
-      WHERE shop_id = ? AND date(created_at, 'localtime') >= date('now', 'localtime', '-' || ? || ' days')
-      GROUP BY date(created_at, 'localtime')
+      WHERE shop_id = ? AND ${localDate('created_at')} >= ${LOCAL_TODAY} - ?::int
+      GROUP BY 1
       ORDER BY sale_date ASC
     `, [shopId, days - 1]);
 
@@ -203,8 +203,8 @@ async function getLowStockAlerts(req, res) {
              END as alert_level,
              (min_stock_threshold - stock_quantity) as deficit,
              -- Reorder recommendation formula: (min_threshold * 2) - current_stock + safety_buffer (5)
-             MAX(10, ((min_stock_threshold * 2) - stock_quantity + 5)) as suggested_reorder_qty,
-             MAX(10, ((min_stock_threshold * 2) - stock_quantity + 5)) * cost_price as estimated_reorder_cost
+             GREATEST(10, ((min_stock_threshold * 2) - stock_quantity + 5)) as suggested_reorder_qty,
+             GREATEST(10, ((min_stock_threshold * 2) - stock_quantity + 5)) * cost_price as estimated_reorder_cost
       FROM products
       WHERE shop_id = ? AND stock_quantity <= min_stock_threshold
       ORDER BY stock_quantity ASC, deficit DESC

@@ -17,14 +17,14 @@ async function getProducts(req, res) {
                WHEN stock_quantity <= min_stock_threshold THEN 'LOW_STOCK'
                ELSE 'IN_STOCK'
              END as stock_status,
-             ROUND(((selling_price - cost_price) / selling_price) * 100, 1) as profit_margin_percent
+             ROUND((((selling_price - cost_price) / NULLIF(selling_price, 0)) * 100)::numeric, 1) as profit_margin_percent
       FROM products
       WHERE shop_id = ?
     `;
     const params = [shopId];
 
     if (search && search.trim()) {
-      sql += ` AND (name LIKE ? OR sku LIKE ?)`;
+      sql += ` AND (name ILIKE ? OR sku ILIKE ?)`;
       const term = `%${search.trim()}%`;
       params.push(term, term);
     }

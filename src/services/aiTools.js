@@ -1,4 +1,4 @@
-const { db } = require('../config/database');
+const { db, localDate, LOCAL_TODAY } = require('../config/database');
 const { createPendingConfirmation } = require('./confirmationManager');
 
 /**
@@ -169,7 +169,7 @@ async function resolveProduct(identifier, shopId, columns) {
 
   const partial = await db.allAsync(
     `SELECT ${columns} FROM products
-     WHERE shop_id = ? AND (name LIKE ? OR sku LIKE ?)
+     WHERE shop_id = ? AND (name ILIKE ? OR sku ILIKE ?)
      ORDER BY LENGTH(name) ASC
      LIMIT 6`,
     [shopId, `%${clean}%`, `%${clean}%`]
@@ -216,7 +216,7 @@ const toolExecutors = {
     const rows = await db.allAsync(
       `SELECT id, sku, name, category, selling_price, stock_quantity, min_stock_threshold, unit
        FROM products
-       WHERE shop_id = ? AND (name LIKE ? OR sku LIKE ? OR category LIKE ?)
+       WHERE shop_id = ? AND (name ILIKE ? OR sku ILIKE ? OR category ILIKE ?)
        LIMIT 10`,
       [shopId, clean, clean, clean]
     );
@@ -267,11 +267,11 @@ const toolExecutors = {
    * Sales totals and summary
    */
   async getSalesSummary({ period = 'today' }, shopId) {
-    let dateCondition = "date(created_at, 'localtime') = date('now', 'localtime')";
+    let dateCondition = `${localDate('created_at')} = ${LOCAL_TODAY}`;
     if (period === '7days') {
-      dateCondition = "date(created_at, 'localtime') >= date('now', 'localtime', '-6 days')";
+      dateCondition = `${localDate('created_at')} >= ${LOCAL_TODAY} - 6`;
     } else if (period === '30days') {
-      dateCondition = "date(created_at, 'localtime') >= date('now', 'localtime', '-29 days')";
+      dateCondition = `${localDate('created_at')} >= ${LOCAL_TODAY} - 29`;
     }
 
     const row = await db.getAsync(
@@ -299,7 +299,7 @@ const toolExecutors = {
     const rows = await db.allAsync(
       `SELECT sku, name, category, stock_quantity, min_stock_threshold, cost_price, unit,
               (min_stock_threshold - stock_quantity) as deficit,
-              MAX(10, ((min_stock_threshold * 2) - stock_quantity + 5)) as suggested_reorder_qty
+              GREATEST(10, ((min_stock_threshold * 2) - stock_quantity + 5)) as suggested_reorder_qty
        FROM products
        WHERE shop_id = ? AND stock_quantity <= min_stock_threshold
        ORDER BY stock_quantity ASC, deficit DESC

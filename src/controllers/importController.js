@@ -94,7 +94,7 @@ function previewSalesCsv(req, res) {
 /**
  * POST /api/import/products
  * Transactional bulk import of validated product catalog items
- * Performs ACID transaction (BEGIN, COMMIT, ROLLBACK) and writes inventory_logs audit records
+ * Performs an ACID transaction (db.transaction: BEGIN/COMMIT, ROLLBACK on error) and writes inventory_logs audit records
  */
 async function bulkImportProducts(req, res) {
   const shopId = req.user.shop_id;
@@ -146,11 +146,9 @@ async function bulkImportProducts(req, res) {
       });
     }
 
-    // 2. Execute Atomic Transaction (BEGIN TRANSACTION, COMMIT, ROLLBACK)
-    await db.runAsync('BEGIN TRANSACTION;');
-
+    // 2. Execute Atomic Transaction (single connection; rolls back on any error)
     const importedItems = [];
-    try {
+    await db.transaction(async () => {
       for (const item of productsToImport) {
         const sku = item.sku.trim().toUpperCase();
         const name = item.name.trim();
@@ -184,12 +182,7 @@ async function bulkImportProducts(req, res) {
           stock_quantity: stockQty
         });
       }
-
-      await db.runAsync('COMMIT;');
-    } catch (txnError) {
-      await db.runAsync('ROLLBACK;');
-      throw txnError;
-    }
+    });
 
     res.status(201).json({
       success: true,
@@ -315,14 +308,12 @@ async function bulkImportSales(req, res) {
     }
 
     // 4. Execute atomic transaction (ACID)
-    await db.runAsync('BEGIN TRANSACTION;');
-
     let totalOrdersCreated = 0;
     let totalItemsCreated = 0;
     let totalRevenue = 0;
     const dates = [];
 
-    try {
+    await db.transaction(async () => {
       for (const order of ordersMap.values()) {
         const subtotal = Number(order.items.reduce((sum, it) => sum + it.total_price, 0).toFixed(2));
         const grandTotal = Math.max(0, Number((subtotal - (order.discount || 0)).toFixed(2)));
@@ -367,12 +358,7 @@ async function bulkImportSales(req, res) {
           }
         }
       }
-
-      await db.runAsync('COMMIT;');
-    } catch (txnErr) {
-      await db.runAsync('ROLLBACK;');
-      throw txnErr;
-    }
+    });
 
     dates.sort();
     const dateRange = {

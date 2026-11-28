@@ -92,7 +92,7 @@ async function createSale(req, res) {
 
   // 3. Execute Atomic Database Transaction
   try {
-    await db.runAsync('BEGIN TRANSACTION;');
+    const { saleId, processedItems } = await db.transaction(async () => {
 
     // Insert Sale Header
     const saleResult = await db.runAsync(`
@@ -155,8 +155,8 @@ async function createSale(req, res) {
       });
     }
 
-    // Commit transaction
-    await db.runAsync('COMMIT;');
+      return { saleId, processedItems };
+    });
 
     return res.status(201).json({
       success: true,
@@ -174,13 +174,8 @@ async function createSale(req, res) {
       }
     });
   } catch (txError) {
-    // If any error occurs inside transaction, ROLLBACK immediately
-    console.error('[Sales Transaction Failed - Rolling Back]:', txError);
-    try {
-      await db.runAsync('ROLLBACK;');
-    } catch (rbErr) {
-      console.error('[Rollback Error]:', rbErr);
-    }
+    // db.transaction() has already rolled back every write made inside it
+    console.error('[Sales Transaction Failed - Rolled Back]:', txError);
 
     return res.status(500).json({
       success: false,
@@ -212,12 +207,12 @@ async function getSalesHistory(req, res) {
     const params = [shopId];
 
     if (search && search.trim()) {
-      sql += ` AND (s.invoice_number LIKE ? OR s.customer_name LIKE ?)`;
+      sql += ` AND (s.invoice_number ILIKE ? OR s.customer_name ILIKE ?)`;
       const term = `%${search.trim()}%`;
       params.push(term, term);
     }
 
-    sql += ` GROUP BY s.id ORDER BY s.created_at DESC`;
+    sql += ` GROUP BY s.id, u.name ORDER BY s.created_at DESC`;
 
     if (limit) {
       sql += ` LIMIT ?`;

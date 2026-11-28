@@ -38,13 +38,13 @@ async function runSalesImportTestSuite() {
 
   // Ensure test products exist
   await db.runAsync(
-    `INSERT OR IGNORE INTO products (shop_id, sku, name, category, cost_price, selling_price, stock_quantity, min_stock_threshold, unit)
-     VALUES (?, 'TEST-SALES-1', 'Test Cola 500ml', 'Beverages', 30.0, 40.0, 50, 10, 'bottle')`,
+    `INSERT INTO products (shop_id, sku, name, category, cost_price, selling_price, stock_quantity, min_stock_threshold, unit)
+     VALUES (?, 'TEST-SALES-1', 'Test Cola 500ml', 'Beverages', 30.0, 40.0, 50, 10, 'bottle') ON CONFLICT (shop_id, sku) DO NOTHING`,
     [shopId]
   );
   await db.runAsync(
-    `INSERT OR IGNORE INTO products (shop_id, sku, name, category, cost_price, selling_price, stock_quantity, min_stock_threshold, unit)
-     VALUES (?, 'TEST-SALES-2', 'Test Chips 40g', 'Snacks', 15.0, 20.0, 40, 10, 'pack')`,
+    `INSERT INTO products (shop_id, sku, name, category, cost_price, selling_price, stock_quantity, min_stock_threshold, unit)
+     VALUES (?, 'TEST-SALES-2', 'Test Chips 40g', 'Snacks', 15.0, 20.0, 40, 10, 'pack') ON CONFLICT (shop_id, sku) DO NOTHING`,
     [shopId]
   );
 

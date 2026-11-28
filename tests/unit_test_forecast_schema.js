@@ -19,7 +19,7 @@ async function runForecastSchemaTests() {
 
   // 1. Verify 'forecasts' table exists in database
   const forecastTable = await db.getAsync(
-    "SELECT name FROM sqlite_master WHERE type='table' AND name='forecasts'"
+    "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'forecasts'"
   );
   assert(
     '1. forecasts table created in SQLite database',
@@ -29,7 +29,7 @@ async function runForecastSchemaTests() {
 
   // 2. Verify 'recommendations' table exists in database
   const recTable = await db.getAsync(
-    "SELECT name FROM sqlite_master WHERE type='table' AND name='recommendations'"
+    "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'recommendations'"
   );
   assert(
     '2. recommendations table created in SQLite database',

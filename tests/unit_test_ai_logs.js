@@ -40,7 +40,7 @@ async function runAiLogsTestSuite() {
 
   // 1. Schema check: ai_action_logs table exists
   const tableCheck = await db.getAsync(
-    "SELECT name FROM sqlite_master WHERE type='table' AND name='ai_action_logs'"
+    "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'ai_action_logs'"
   );
   assert(
     '1. ai_action_logs relational table exists in SQLite database',
