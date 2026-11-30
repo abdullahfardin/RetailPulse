@@ -1,4 +1,5 @@
 const { db } = require('../config/database');
+const storeActions = require('../services/storeActions');
 
 /**
  * Get all products for the authenticated user's shop
@@ -95,81 +96,29 @@ async function getProductById(req, res) {
  */
 async function createProduct(req, res) {
   try {
-    const shopId = req.user.shop_id;
-    const userId = req.user.id;
-    const { sku, name, category, cost_price, selling_price, stock_quantity, min_stock_threshold, unit } = req.body;
-
-    // 1. Validation
-    if (!name || !name.trim()) {
-      return res.status(400).json({ success: false, error: 'Product name is required.' });
-    }
-    if (!category || !category.trim()) {
-      return res.status(400).json({ success: false, error: 'Product category is required.' });
-    }
-
-    const price = parseFloat(selling_price);
-    if (isNaN(price) || price < 0) {
-      return res.status(400).json({ success: false, error: 'Selling price must be a valid positive number.' });
-    }
-
-    const cost = cost_price !== undefined && cost_price !== '' ? parseFloat(cost_price) : 0;
-    if (isNaN(cost) || cost < 0) {
-      return res.status(400).json({ success: false, error: 'Cost price must be a valid positive number.' });
-    }
-
-    const initialStock = stock_quantity !== undefined && stock_quantity !== '' ? parseInt(stock_quantity, 10) : 0;
-    if (isNaN(initialStock) || initialStock < 0) {
-      return res.status(400).json({ success: false, error: 'Stock quantity cannot be negative.' });
-    }
-
-    const minThreshold = min_stock_threshold !== undefined && min_stock_threshold !== '' ? parseInt(min_stock_threshold, 10) : 5;
-
-    // Generate automatic SKU if not provided
-    const productSku = (sku && sku.trim()) ? sku.trim().toUpperCase() : `PRD-${Date.now().toString().slice(-6)}`;
-
-    // Check SKU uniqueness within the shop
-    const existingSku = await db.getAsync(`
-      SELECT id FROM products WHERE shop_id = ? AND sku = ?
-    `, [shopId, productSku]);
-
-    if (existingSku) {
-      return res.status(409).json({ success: false, error: `SKU '${productSku}' already exists in your shop inventory.` });
-    }
-
-    // 2. Insert product into database
-    const result = await db.runAsync(`
-      INSERT INTO products (shop_id, sku, name, category, cost_price, selling_price, stock_quantity, min_stock_threshold, unit)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `, [
-      shopId,
-      productSku,
-      name.trim(),
-      category.trim(),
-      cost,
-      price,
-      initialStock,
-      minThreshold,
-      (unit && unit.trim()) ? unit.trim() : 'pcs'
-    ]);
-
-    const newProductId = result.lastID;
-
-    // 3. Log initial inventory record if initialStock > 0
-    if (initialStock > 0) {
-      await db.runAsync(`
-        INSERT INTO inventory_logs (shop_id, product_id, change_type, quantity_change, previous_stock, new_stock, reason, user_id)
-        VALUES (?, ?, 'INITIAL', ?, 0, ?, 'Product initial intake', ?)
-      `, [shopId, newProductId, initialStock, initialStock, userId]);
-    }
-
-    const newProduct = await db.getAsync('SELECT * FROM products WHERE id = ?', [newProductId]);
+    const { sku, name, category, cost_price, selling_price, stock_quantity, min_stock_threshold, unit } = req.body || {};
+    const product = await storeActions.addProduct({
+      shopId: req.user.shop_id,
+      userId: req.user.id,
+      sku,
+      name,
+      category,
+      costPrice: cost_price,
+      sellingPrice: selling_price,
+      stockQuantity: stock_quantity,
+      minStockThreshold: min_stock_threshold,
+      unit
+    });
 
     return res.status(201).json({
       success: true,
       message: 'Product created and added to inventory successfully.',
-      product: newProduct
+      product
     });
   } catch (error) {
+    if (error instanceof storeActions.StoreActionError) {
+      return res.status(error.status).json({ success: false, error: error.message });
+    }
     console.error('[Product Controller - createProduct Error]:', error);
     return res.status(500).json({ success: false, error: 'Failed to create product in database.' });
   }
@@ -180,63 +129,32 @@ async function createProduct(req, res) {
  */
 async function updateProduct(req, res) {
   try {
-    const shopId = req.user.shop_id;
-    const { id } = req.params;
-    const { sku, name, category, cost_price, selling_price, min_stock_threshold, unit } = req.body;
-
-    // Check if product belongs to this shop
-    const existing = await db.getAsync('SELECT * FROM products WHERE id = ? AND shop_id = ?', [id, shopId]);
-    if (!existing) {
-      return res.status(404).json({ success: false, error: 'Product not found.' });
-    }
-
-    // Validation
-    if (!name || !name.trim()) {
+    const { sku, name, category, cost_price, selling_price, min_stock_threshold, unit } = req.body || {};
+    if (!name || !String(name).trim()) {
       return res.status(400).json({ success: false, error: 'Product name cannot be empty.' });
     }
-    const price = parseFloat(selling_price);
-    if (isNaN(price) || price < 0) {
-      return res.status(400).json({ success: false, error: 'Selling price must be a valid positive number.' });
-    }
-    const cost = cost_price !== undefined ? parseFloat(cost_price) : existing.cost_price;
-    const minThreshold = min_stock_threshold !== undefined ? parseInt(min_stock_threshold, 10) : existing.min_stock_threshold;
-    const productSku = (sku && sku.trim()) ? sku.trim().toUpperCase() : existing.sku;
-
-    // If SKU changed, check uniqueness
-    if (productSku !== existing.sku) {
-      const duplicateSku = await db.getAsync(
-        'SELECT id FROM products WHERE shop_id = ? AND sku = ? AND id != ?',
-        [shopId, productSku, id]
-      );
-      if (duplicateSku) {
-        return res.status(409).json({ success: false, error: `SKU '${productSku}' is already used by another product.` });
+    const product = await storeActions.updateProduct({
+      shopId: req.user.shop_id,
+      productId: req.params.id,
+      changes: {
+        sku,
+        name,
+        category,
+        costPrice: cost_price,
+        sellingPrice: selling_price,
+        minStockThreshold: min_stock_threshold,
+        unit
       }
-    }
-
-    await db.runAsync(`
-      UPDATE products
-      SET sku = ?, name = ?, category = ?, cost_price = ?, selling_price = ?,
-          min_stock_threshold = ?, unit = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ? AND shop_id = ?
-    `, [
-      productSku,
-      name.trim(),
-      category ? category.trim() : existing.category,
-      cost,
-      price,
-      minThreshold,
-      unit ? unit.trim() : existing.unit,
-      id,
-      shopId
-    ]);
-
-    const updated = await db.getAsync('SELECT * FROM products WHERE id = ?', [id]);
+    });
     return res.json({
       success: true,
       message: 'Product updated successfully.',
-      product: updated
+      product
     });
   } catch (error) {
+    if (error instanceof storeActions.StoreActionError) {
+      return res.status(error.status).json({ success: false, error: error.message });
+    }
     console.error('[Product Controller - updateProduct Error]:', error);
     return res.status(500).json({ success: false, error: 'Failed to update product.' });
   }
@@ -253,6 +171,15 @@ async function deleteProduct(req, res) {
     const existing = await db.getAsync('SELECT id, name FROM products WHERE id = ? AND shop_id = ?', [id, shopId]);
     if (!existing) {
       return res.status(404).json({ success: false, error: 'Product not found.' });
+    }
+
+    // Sales history references the product; deleting it would break receipts and reports
+    const hasSales = await db.getAsync('SELECT 1 AS used FROM sale_items WHERE product_id = ? LIMIT 1', [id]);
+    if (hasSales) {
+      return res.status(409).json({
+        success: false,
+        error: `'${existing.name}' has sales history and cannot be deleted. Set its stock to 0 instead.`
+      });
     }
 
     await db.runAsync('DELETE FROM products WHERE id = ? AND shop_id = ?', [id, shopId]);
@@ -286,46 +213,47 @@ async function adjustStock(req, res) {
       return res.status(400).json({ success: false, error: "Action must be either 'ADD' (restock) or 'DEDUCT' (damage/correction)." });
     }
 
-    const product = await db.getAsync('SELECT * FROM products WHERE id = ? AND shop_id = ?', [id, shopId]);
-    if (!product) {
-      return res.status(404).json({ success: false, error: 'Product not found.' });
-    }
-
-    const previousStock = product.stock_quantity;
-    let newStock;
-
-    if (action === 'ADD') {
-      newStock = previousStock + qty;
-    } else {
-      if (qty > previousStock) {
-        return res.status(400).json({
-          success: false,
-          error: `Cannot deduct ${qty} items. Only ${previousStock} units are currently available in stock.`
-        });
+    // Read-modify-write inside one transaction with a row lock, so concurrent adjustments
+    // (or a checkout at the same moment) cannot overwrite each other.
+    const outcome = await db.transaction(async () => {
+      const product = await db.getAsync('SELECT * FROM products WHERE id = ? AND shop_id = ? FOR UPDATE', [id, shopId]);
+      if (!product) {
+        return { status: 404, error: 'Product not found.' };
       }
-      newStock = previousStock - qty;
+
+      const previousStock = product.stock_quantity;
+      if (action === 'DEDUCT' && qty > previousStock) {
+        return { status: 400, error: `Cannot deduct ${qty} items. Only ${previousStock} units are currently available in stock.` };
+      }
+      const newStock = action === 'ADD' ? previousStock + qty : previousStock - qty;
+
+      await db.runAsync(`
+        UPDATE products
+        SET stock_quantity = ?, updated_at = now()
+        WHERE id = ? AND shop_id = ?
+      `, [newStock, id, shopId]);
+
+      await db.runAsync(`
+        INSERT INTO inventory_logs (shop_id, product_id, change_type, quantity_change, previous_stock, new_stock, reason, user_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `, [
+        shopId,
+        id,
+        action === 'ADD' ? 'RESTOCK' : 'CORRECTION',
+        action === 'ADD' ? qty : -qty,
+        previousStock,
+        newStock,
+        reason && String(reason).trim() ? String(reason).trim() : (action === 'ADD' ? 'Manual restock intake' : 'Manual stock deduction'),
+        userId
+      ]);
+
+      return { product, previousStock, newStock };
+    });
+
+    if (outcome.error) {
+      return res.status(outcome.status).json({ success: false, error: outcome.error });
     }
-
-    // Atomic update of product stock and inventory log
-    await db.runAsync(`
-      UPDATE products
-      SET stock_quantity = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ? AND shop_id = ?
-    `, [newStock, id, shopId]);
-
-    await db.runAsync(`
-      INSERT INTO inventory_logs (shop_id, product_id, change_type, quantity_change, previous_stock, new_stock, reason, user_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `, [
-      shopId,
-      id,
-      action === 'ADD' ? 'RESTOCK' : 'CORRECTION',
-      action === 'ADD' ? qty : -qty,
-      previousStock,
-      newStock,
-      reason ? reason.trim() : (action === 'ADD' ? 'Manual restock intake' : 'Manual stock deduction'),
-      userId
-    ]);
+    const { product, previousStock, newStock } = outcome;
 
     return res.json({
       success: true,

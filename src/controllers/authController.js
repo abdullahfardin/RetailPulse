@@ -36,25 +36,24 @@ async function register(req, res) {
       return res.status(409).json({ success: false, error: 'An account with this email already exists.' });
     }
 
-    // 3. Create the Shop
-    const shopResult = await db.runAsync(`
-      INSERT INTO shops (name, address, phone, currency)
-      VALUES (?, ?, ?, 'BDT')
-    `, [shop_name.trim(), address ? address.trim() : '', phone ? phone.trim() : '']);
-
-    const shopId = shopResult.lastID;
-
-    // 4. Secure Password Hashing with bcrypt (Salt rounds = 10)
+    // 3. Secure Password Hashing with bcrypt (Salt rounds = 10)
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
-    // 5. Insert New User
-    const userResult = await db.runAsync(`
-      INSERT INTO users (shop_id, name, email, password_hash, role)
-      VALUES (?, ?, ?, ?, 'owner')
-    `, [shopId, name.trim(), cleanEmail, passwordHash]);
+    // 4. Create the shop and its owner together (no orphan shop if the user insert fails)
+    const { shopId, userId } = await db.transaction(async () => {
+      const shopResult = await db.runAsync(`
+        INSERT INTO shops (name, address, phone, currency)
+        VALUES (?, ?, ?, 'BDT')
+      `, [shop_name.trim(), address ? address.trim() : '', phone ? phone.trim() : '']);
 
-    const userId = userResult.lastID;
+      const userResult = await db.runAsync(`
+        INSERT INTO users (shop_id, name, email, password_hash, role)
+        VALUES (?, ?, ?, ?, 'owner')
+      `, [shopResult.lastID, name.trim(), cleanEmail, passwordHash]);
+
+      return { shopId: shopResult.lastID, userId: userResult.lastID };
+    });
 
     // 6. Generate JWT Token
     const tokenPayload = {
@@ -85,6 +84,10 @@ async function register(req, res) {
       }
     });
   } catch (error) {
+    if (error && error.code === '23505') {
+      // Unique violation: the same email registered concurrently
+      return res.status(409).json({ success: false, error: 'An account with this email already exists.' });
+    }
     console.error('[Auth Register Error]:', error);
     return res.status(500).json({ success: false, error: 'Internal server error during registration.' });
   }
@@ -247,6 +250,9 @@ async function createCashier(req, res) {
     });
   } catch (error) {
     console.error('[Create Cashier Error]:', error);
+    if (error && error.code === '23505') {
+      return res.status(409).json({ success: false, error: 'An account with this email already exists.' });
+    }
     return res.status(500).json({ success: false, error: 'Internal server error creating cashier.' });
   }
 }

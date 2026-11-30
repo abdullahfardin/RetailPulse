@@ -1,8 +1,11 @@
 // Authentication logic (Login & Register)
 document.addEventListener('DOMContentLoaded', () => {
+  // Cashiers work at the till; owners start on the inventory page
+  const landingPage = user => (user && String(user.role).toLowerCase() === 'cashier' ? '/sales.html' : '/index.html');
+
   // If already logged in, redirect to main application
   if (API.getToken()) {
-    window.location.href = '/index.html';
+    window.location.href = landingPage(API.getUser());
     return;
   }
 
@@ -48,6 +51,8 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
+      const originalLabel = submitBtn.innerHTML;
+      let redirecting = false;
       submitBtn.disabled = true;
       submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Authenticating...';
 
@@ -58,9 +63,10 @@ document.addEventListener('DOMContentLoaded', () => {
           API.setUser(res.user);
           API.setShop(res.shop);
 
+          redirecting = true;
           showAlert('Login successful! Redirecting...', 'success');
           setTimeout(() => {
-            window.location.href = '/index.html';
+            window.location.href = landingPage(res.user);
           }, 600);
         } else {
           showAlert(res.error || 'Login failed. Please check credentials.');
@@ -68,8 +74,11 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch (err) {
         showAlert(err.message || 'Invalid email or password.');
       } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Sign In to Dashboard';
+        // Keep the button locked while redirecting so it cannot be submitted twice
+        if (!redirecting) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = originalLabel;
+        }
       }
     });
   }
@@ -96,6 +105,8 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
 
+      const originalLabel = submitBtn.innerHTML;
+      let redirecting = false;
       submitBtn.disabled = true;
       submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Registering...';
 
@@ -112,9 +123,10 @@ document.addEventListener('DOMContentLoaded', () => {
           API.setUser(res.user);
           API.setShop(res.shop);
 
+          redirecting = true;
           showAlert('Registration successful! Redirecting...', 'success');
           setTimeout(() => {
-            window.location.href = '/index.html';
+            window.location.href = landingPage(res.user);
           }, 600);
         } else {
           showAlert(res.error || 'Registration failed.');
@@ -122,8 +134,10 @@ document.addEventListener('DOMContentLoaded', () => {
       } catch (err) {
         showAlert(err.message || 'Registration failed.');
       } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Create Account & Shop';
+        if (!redirecting) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = originalLabel;
+        }
       }
     });
   }

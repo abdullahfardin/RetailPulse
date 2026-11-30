@@ -68,6 +68,12 @@ app.use((req, res, next) => {
 
 // Global error handling middleware
 app.use((err, req, res, next) => {
+  if (err && (err.type === 'entity.parse.failed' || err.type === 'entity.too.large')) {
+    return res.status(err.status || 400).json({
+      success: false,
+      error: err.type === 'entity.too.large' ? 'Request body is too large.' : 'Malformed JSON in request body.'
+    });
+  }
   console.error('[Unhandled Error]:', err);
   res.status(500).json({
     success: false,

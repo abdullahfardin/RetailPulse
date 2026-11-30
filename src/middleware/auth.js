@@ -1,6 +1,13 @@
 const jwt = require('jsonwebtoken');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'retailpulse_capstone_jwt_super_secret_key_2026';
+require('dotenv').config({ quiet: true });
+
+const IS_PRODUCTION = Boolean(process.env.VERCEL) || process.env.NODE_ENV === 'production';
+if (!process.env.JWT_SECRET && IS_PRODUCTION) {
+  // A secret that is public in the source code would let anyone forge login tokens
+  throw new Error('JWT_SECRET must be set in production.');
+}
+const JWT_SECRET = process.env.JWT_SECRET || 'retailpulse_local_dev_only_secret';
 
 function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
