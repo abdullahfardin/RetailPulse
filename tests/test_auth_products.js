@@ -1,6 +1,7 @@
 // Automated verification script for Authentication & Product Management modules
 const http = require('http');
-const { app, startServer } = require('../src/server');
+const { app } = require('../src/server');
+const { initDatabase } = require('../src/config/database');
 
 let server;
 const PORT = 3001;
@@ -48,7 +49,8 @@ async function runTests() {
   console.log('--- Starting Automated Test Suite for Abdullah Al Junaed Akond ---');
   process.env.PORT = PORT;
   
-  // Start server
+  // Start server (the schema/seed must exist before the first request)
+  await initDatabase();
   server = app.listen(PORT);
   console.log(`[Test Runner] Test server started on port ${PORT}`);
 

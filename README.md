@@ -34,7 +34,7 @@ RetailPulse is an intelligent retail management system designed for small retail
   - *(A 1-click "Quick Fill" button is integrated on the login screen for quick assessor evaluation).*
 
 ### 2. Core Functional Requirement 1: Product & Inventory Management (FR 8) - Abdullah Al Junaed Akond
-- **Relational Database Schema (SQLite / PostgreSQL compatible):**
+- **Relational Database Schema (Neon Postgres, `db/schema.sql`):**
   - `shops`, `users`, `products`, `inventory_logs`, `sales`, `sale_items`.
 - **Product REST APIs:**
   - `GET /api/products`: Retrieve all products with real-time search, category filter, and stock-status filter.
@@ -105,8 +105,8 @@ RetailPulse is an intelligent retail management system designed for small retail
 ## Getting Started
 
 ### Prerequisites
-- Node.js (v18 or higher)
-- npm
+- Node.js 20 or higher, npm
+- A Neon Postgres project (`npm i -g neon`, then `neon login`)
 
 ### Installation & Run
 ```bash
@@ -117,12 +117,23 @@ cd RetailPulse
 # 2. Install dependencies
 npm install
 
-# 3. Start development server
+# 3. Configure environment (copy and fill in; never commit .env)
+cp .env.example .env
+neon env pull            # writes DATABASE_URL (pooled) and DATABASE_URL_UNPOOLED (direct)
+
+# 4. Create tables + demo data, check the build, start
+npm run db:migrate
+npm run build
 npm start
 ```
-The server will start at `http://localhost:3000`. Open `http://localhost:3000` in any browser.
+The server starts at `http://localhost:3000`. Demo login: `owner@retailpulse.com` / `password123`.
 
 ### Running Automated Verification Tests
+Tests create throwaway shops and sales, so they run against a temporary Neon branch, never production:
 ```bash
-node tests/unit_test_auth_products.js
+neon branches create --name rp-test --parent production --expires-at 2030-01-01T00:00:00Z
+TEST_DATABASE_URL="$(neon connection-string rp-test --pooled)" TEST_DATABASE_URL_UNPOOLED="$(neon connection-string rp-test)" npm test
 ```
+
+### Deployment
+The app runs on Vercel (Express zero-config, `src/server.js`). Production uses the Neon `production` branch and previews use `vercel-preview`; set `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `JWT_SECRET`, `GEMINI_API_KEY` and `GEMINI_MODEL` in the Vercel project.
