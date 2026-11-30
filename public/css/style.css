@@ -299,7 +299,6 @@ a { color: var(--accent-deep); }
   border: var(--bw) solid var(--ink);
   animation: rp-bob 6s ease-in-out infinite;
 }
-.rp-shape.circle { border-radius: 50%; }
 .rp-shape.square { border-radius: 8px; }
 .rp-shape.pill { border-radius: var(--r-pill); }
 .rp-shape.tri {
@@ -310,15 +309,85 @@ a { color: var(--accent-deep); }
   border-bottom: 30px solid var(--c-yellow);
   filter: drop-shadow(2px 0 0 var(--ink)) drop-shadow(-2px 0 0 var(--ink)) drop-shadow(0 2px 0 var(--ink));
 }
-.rp-shape.ring {
-  border-radius: 50%;
-  background: transparent !important;
-  border-width: 6px;
-  border-color: var(--c-magenta);
-  outline: var(--bw) solid var(--ink);
-  outline-offset: -1px;
-}
 .rp-shape.spin { animation: rp-spin 14s linear infinite; }
+
+/* ------------------------------------------------- 3D spiral & coil decorations
+   Geometry is an SVG mask; colour comes from CSS so every token/theme applies.
+   The outer element carries position, bobbing and the ink outline (drop-shadow);
+   ::before carries the mask, gradient and 3D motion. */
+:root {
+  --spiral-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M54.0 50.0 L54.2 50.4 L54.3 50.8 L54.4 51.2 L54.4 51.7 L54.4 52.2 L54.4 52.7 L54.3 53.2 L54.1 53.7 L53.9 54.2 L53.6 54.7 L53.3 55.2 L52.9 55.6 L52.4 56.0 L51.9 56.4 L51.4 56.7 L50.8 57.0 L50.1 57.2 L49.4 57.4 L48.7 57.5 L48.0 57.6 L47.3 57.5 L46.5 57.4 L45.7 57.2 L45.0 57.0 L44.3 56.6 L43.5 56.2 L42.8 55.7 L42.2 55.1 L41.6 54.5 L41.0 53.8 L40.5 53.0 L40.1 52.2 L39.8 51.3 L39.5 50.4 L39.3 49.4 L39.2 48.4 L39.3 47.4 L39.4 46.3 L39.6 45.3 L39.9 44.3 L40.3 43.3 L40.8 42.3 L41.4 41.3 L42.1 40.4 L42.9 39.6 L43.8 38.8 L44.7 38.1 L45.8 37.5 L46.9 37.0 L48.1 36.6 L49.3 36.3 L50.6 36.1 L51.8 36.0 L53.2 36.0 L54.5 36.2 L55.8 36.5 L57.1 36.9 L58.4 37.5 L59.6 38.1 L60.8 38.9 L61.9 39.8 L62.9 40.8 L63.9 42.0 L64.7 43.2 L65.5 44.5 L66.1 45.9 L66.6 47.3 L66.9 48.8 L67.2 50.4 L67.3 52.0 L67.2 53.6 L67.0 55.2 L66.6 56.8 L66.1 58.4 L65.4 59.9 L64.6 61.4 L63.6 62.8 L62.5 64.1 L61.3 65.4 L60.0 66.5 L58.5 67.5 L56.9 68.4 L55.3 69.1 L53.5 69.7 L51.7 70.2 L49.9 70.4 L48.0 70.5 L46.1 70.4 L44.2 70.2 L42.3 69.7 L40.5 69.1 L38.7 68.3 L36.9 67.4 L35.3 66.3 L33.7 65.0 L32.2 63.5 L30.9 62.0 L29.7 60.3 L28.7 58.4 L27.8 56.5 L27.2 54.5 L26.7 52.4 L26.3 50.3 L26.2 48.1 L26.3 45.9 L26.6 43.7 L27.1 41.5 L27.8 39.4 L28.7 37.3 L29.8 35.3 L31.1 33.4 L32.5 31.6 L34.2 29.9 L35.9 28.4 L37.9 27.0 L40.0 25.9 L42.1 24.9 L44.4 24.1 L46.8 23.5 L49.2 23.1 L51.7 23.0 L54.2 23.0 L56.7 23.3 L59.2 23.9 L61.6 24.7 L63.9 25.7 L66.2 26.9 L68.4 28.3 L70.4 29.9 L72.3 31.8 L74.0 33.8 L75.6 35.9 L76.9 38.3 L78.1 40.7 L79.0 43.3 L79.7 45.9 L80.1 48.6 L80.3 51.4 L80.2 54.2 L79.9 57.0 L79.3 59.7 L78.5 62.4 L77.4 65.1 L76.1 67.6 L74.5 70.1 L72.7 72.3 L70.7 74.5 L68.5 76.4 L66.1 78.2 L63.6 79.7 L60.9 81.0 L58.0 82.0 L55.1 82.8 L52.1 83.3 L49.0 83.6 L46.0 83.5 L42.9 83.2 L39.8 82.6 L36.8 81.7 L33.9 80.6 L31.1 79.1 L28.4 77.4 L25.8 75.5 L23.4 73.3 L21.3 70.9 L19.3 68.3 L17.6 65.5 L16.2 62.5 L15.0 59.4 L14.1 56.2 L13.5 52.9 L13.2 49.6 L13.2 46.2 L13.5 42.8 L14.1 39.5 L15.0 36.2 L16.3 32.9 L17.8 29.8 L19.6 26.9 L21.7 24.1 L24.1 21.4 L26.7 19.0 L29.5 16.9 L32.5 15.0 L35.7 13.4 L39.1 12.0 L42.6 11.0 L46.1 10.3 L49.8 9.9 L53.4 9.9 L57.1 10.2 L60.8 10.8 L64.4 11.8 L67.9 13.1 L71.3 14.7 L74.5 16.6 L77.6 18.9 L80.5 21.4 L83.1 24.2 L85.5 27.2 L87.6 30.4 L89.4 33.9 L90.9 37.5 L92.0 41.2 L92.9 45.1 L93.3 49.0 L93.4 53.0 L93.2 57.0 L92.5 60.9 L91.5 64.8 L90.2 68.6 L88.5 72.3 L86.4 75.8 L84.1 79.2 L81.4 82.3 L78.4 85.2 L75.2 87.8 L71.7 90.1 L68.1 92.1 L64.2 93.7' fill='none' stroke='black' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --coil-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 160'%3E%3Cpath d='M86.0 14.0 L85.8 15.3 L85.4 16.6 L84.6 17.8 L83.5 19.1 L82.1 20.3 L80.4 21.5 L78.4 22.6 L76.2 23.7 L73.8 24.7 L71.2 25.7 L68.3 26.6 L65.3 27.4 L62.2 28.2 L59.0 28.9 L55.6 29.5 L52.3 30.0 L48.9 30.5 L45.5 30.8 L42.1 31.1 L38.9 31.4 L35.7 31.5 L32.7 31.6 L29.8 31.6 L27.1 31.5 L24.5 31.4 L22.3 31.2 L20.2 30.9 L18.5 30.7 L17.0 30.3 L15.8 30.0 L14.9 29.6 L14.3 29.2 L14.0 28.8 L14.1 28.4 L14.4 28.0 L15.1 27.6 L16.1 27.2 L17.4 26.9 L19.0 26.6 L20.9 26.3 L23.0 26.1 L25.4 25.9 L27.9 25.8 L30.7 25.8 L33.7 25.8 L36.7 25.9 L40.0 26.0 L43.3 26.3 L46.6 26.6 L50.0 27.0 L53.4 27.5 L56.7 28.0 L60.0 28.7 L63.3 29.4 L66.3 30.2 L69.3 31.0 L72.1 32.0 L74.6 33.0 L77.0 34.0 L79.1 35.1 L81.0 36.3 L82.6 37.4 L83.9 38.7 L84.9 39.9 L85.6 41.2 L85.9 42.5 L86.0 43.8 L85.7 45.0 L85.1 46.3 L84.2 47.6 L83.0 48.8 L81.5 50.0 L79.8 51.2 L77.7 52.3 L75.5 53.4 L72.9 54.4 L70.2 55.3 L67.3 56.2 L64.3 57.0 L61.1 57.8 L57.9 58.4 L54.5 59.0 L51.1 59.5 L47.7 59.9 L44.4 60.3 L41.0 60.6 L37.8 60.7 L34.7 60.9 L31.7 60.9 L28.8 60.9 L26.2 60.8 L23.8 60.6 L21.6 60.4 L19.6 60.2 L17.9 59.9 L16.5 59.6 L15.4 59.2 L14.6 58.8 L14.2 58.4 L14.0 58.0 L14.2 57.6 L14.6 57.2 L15.4 56.8 L16.5 56.4 L17.9 56.1 L19.6 55.8 L21.6 55.6 L23.8 55.4 L26.2 55.2 L28.8 55.1 L31.7 55.1 L34.7 55.1 L37.8 55.3 L41.0 55.4 L44.4 55.7 L47.7 56.1 L51.1 56.5 L54.5 57.0 L57.9 57.6 L61.1 58.2 L64.3 59.0 L67.3 59.8 L70.2 60.7 L72.9 61.6 L75.5 62.6 L77.7 63.7 L79.8 64.8 L81.5 66.0 L83.0 67.2 L84.2 68.4 L85.1 69.7 L85.7 71.0 L86.0 72.2 L85.9 73.5 L85.6 74.8 L84.9 76.1 L83.9 77.3 L82.6 78.6 L81.0 79.7 L79.1 80.9 L77.0 82.0 L74.6 83.0 L72.1 84.0 L69.3 85.0 L66.3 85.8 L63.3 86.6 L60.0 87.3 L56.7 88.0 L53.4 88.5 L50.0 89.0 L46.6 89.4 L43.3 89.7 L40.0 90.0 L36.7 90.1 L33.7 90.2 L30.7 90.2 L27.9 90.2 L25.4 90.1 L23.0 89.9 L20.9 89.7 L19.0 89.4 L17.4 89.1 L16.1 88.8 L15.1 88.4 L14.4 88.0 L14.1 87.6 L14.0 87.2 L14.3 86.8 L14.9 86.4 L15.8 86.0 L17.0 85.7 L18.5 85.3 L20.2 85.1 L22.3 84.8 L24.5 84.6 L27.1 84.5 L29.8 84.4 L32.7 84.4 L35.7 84.5 L38.9 84.6 L42.1 84.9 L45.5 85.2 L48.9 85.5 L52.3 86.0 L55.6 86.5 L59.0 87.1 L62.2 87.8 L65.3 88.6 L68.3 89.4 L71.2 90.3 L73.8 91.3 L76.2 92.3 L78.4 93.4 L80.4 94.5 L82.1 95.7 L83.5 96.9 L84.6 98.2 L85.4 99.4 L85.8 100.7 L86.0 102.0 L85.8 103.3 L85.4 104.6 L84.6 105.8 L83.5 107.1 L82.1 108.3 L80.4 109.5 L78.4 110.6 L76.2 111.7 L73.8 112.7 L71.2 113.7 L68.3 114.6 L65.3 115.4 L62.2 116.2 L59.0 116.9 L55.6 117.5 L52.3 118.0 L48.9 118.5 L45.5 118.8 L42.1 119.1 L38.9 119.4 L35.7 119.5 L32.7 119.6 L29.8 119.6 L27.1 119.5 L24.5 119.4 L22.3 119.2 L20.2 118.9 L18.5 118.7 L17.0 118.3 L15.8 118.0 L14.9 117.6 L14.3 117.2 L14.0 116.8 L14.1 116.4 L14.4 116.0 L15.1 115.6 L16.1 115.2 L17.4 114.9 L19.0 114.6 L20.9 114.3 L23.0 114.1 L25.4 113.9 L27.9 113.8 L30.7 113.8 L33.7 113.8 L36.7 113.9 L40.0 114.0 L43.3 114.3 L46.6 114.6 L50.0 115.0 L53.4 115.5 L56.7 116.0 L60.0 116.7 L63.3 117.4 L66.3 118.2 L69.3 119.0 L72.1 120.0 L74.6 121.0 L77.0 122.0 L79.1 123.1 L81.0 124.3 L82.6 125.4 L83.9 126.7 L84.9 127.9 L85.6 129.2 L85.9 130.5 L86.0 131.8 L85.7 133.0 L85.1 134.3 L84.2 135.6 L83.0 136.8 L81.5 138.0 L79.8 139.2 L77.7 140.3 L75.5 141.4 L72.9 142.4 L70.2 143.3 L67.3 144.2 L64.3 145.0 L61.1 145.8 L57.9 146.4 L54.5 147.0 L51.1 147.5 L47.7 147.9 L44.4 148.3 L41.0 148.6 L37.8 148.7 L34.7 148.9 L31.7 148.9 L28.8 148.9 L26.2 148.8 L23.8 148.6 L21.6 148.4 L19.6 148.2 L17.9 147.9 L16.5 147.6 L15.4 147.2 L14.6 146.8 L14.2 146.4 L14.0 146.0' fill='none' stroke='black' stroke-width='11' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+@keyframes rp-vortex {
+  from { transform: rotateX(58deg) rotateZ(0deg); }
+  to   { transform: rotateX(58deg) rotateZ(360deg); }
+}
+@keyframes rp-coil {
+  0%, 100% { transform: rotateY(-18deg) scaleY(1); }
+  50%      { transform: rotateY(18deg) scaleY(0.82); }
+}
+
+.rp-shape.spiral,
+.rp-shape.coil {
+  border: none;
+  background: none !important;
+  perspective: 320px;
+  filter:
+    drop-shadow(1.5px 0 0 var(--ink)) drop-shadow(-1.5px 0 0 var(--ink))
+    drop-shadow(0 1.5px 0 var(--ink)) drop-shadow(0 -1.5px 0 var(--ink))
+    drop-shadow(3px 4px 0 rgba(27, 24, 48, 0.35));
+}
+.rp-shape.spiral::before,
+.rp-shape.coil::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  -webkit-mask: var(--spiral-mask) center / contain no-repeat;
+          mask: var(--spiral-mask) center / contain no-repeat;
+}
+.rp-shape.spiral::before {
+  background: conic-gradient(from 0deg, var(--s1, var(--c-violet)), var(--s2, var(--c-magenta)), var(--s3, var(--c-orange)), var(--s1, var(--c-violet)));
+  animation: rp-vortex var(--spin, 9s) linear infinite;
+}
+.rp-shape.coil::before {
+  -webkit-mask-image: var(--coil-mask);
+          mask-image: var(--coil-mask);
+  /* cylindrical shading = the 3D look */
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--s1, var(--c-aqua)) 55%, var(--ink)) 0%,
+    var(--s1, var(--c-aqua)) 28%,
+    color-mix(in srgb, var(--s1, var(--c-aqua)) 45%, #fff) 52%,
+    var(--s1, var(--c-aqua)) 72%,
+    color-mix(in srgb, var(--s1, var(--c-aqua)) 60%, var(--ink)) 100%);
+  transform-origin: 50% 100%;
+  animation: rp-coil var(--spin, 4.5s) ease-in-out infinite;
+}
+
+/* Stat cards: a slowly turning spiral in the card colour replaces the round blob */
+.stat-card::before {
+  border-radius: 0;
+  right: -26px; bottom: -30px;
+  width: 128px; height: 128px;
+  background: conic-gradient(from 90deg, var(--tone-tint), var(--tone), var(--tone-tint));
+  opacity: 0.55;
+  -webkit-mask: var(--spiral-mask) center / contain no-repeat;
+          mask: var(--spiral-mask) center / contain no-repeat;
+  animation: rp-spin 24s linear infinite;
+}
+.stat-card:hover::before { transform: scale(1.25); opacity: 0.8; animation-duration: 6s; }
+
+/* Logo: two swirls instead of two dots */
+.rp-logo span:nth-child(2),
+.rp-logo span:nth-child(3) {
+  border-radius: 0;
+  -webkit-mask: var(--spiral-mask) center / contain no-repeat;
+          mask: var(--spiral-mask) center / contain no-repeat;
+  transform: scale(1.25);
+}
+.navbar-brand:hover .rp-logo span:nth-child(2),
+.navbar-brand:hover .rp-logo span:nth-child(3) { animation: rp-spin 1.2s linear infinite; }
 
 /* ---------------------------------------------------------------- buttons */
 .btn {
@@ -739,6 +808,35 @@ a { color: var(--accent-deep); }
   color: var(--ink-soft);
   margin: 0 0 0.35rem;
 }
+.chart-empty {
+  position: absolute;
+  inset: 0.75rem;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  text-align: center;
+  padding: 1rem;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1.5px dashed var(--ink);
+  border-radius: var(--r-md);
+  animation: rp-rise 0.4s var(--ease-out);
+}
+.chart-empty[hidden] { display: none !important; }
+.chart-empty i {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 46px; height: 46px; font-size: 1.3rem;
+  background: var(--t-violet);
+  border: var(--bw) solid var(--ink);
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
+}
+.chart-empty strong { font-family: var(--f-display); font-size: 1.05rem; }
+.chart-empty span { color: var(--ink-soft); font-size: 0.85rem; max-width: 34ch; }
+.chart-empty.is-error i { background: var(--t-red); }
+
 .rank-dot {
   display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; flex: none;

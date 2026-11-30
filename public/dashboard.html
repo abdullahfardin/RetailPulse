@@ -65,7 +65,7 @@
     <!-- Hero -->
     <section class="rp-hero rp-reveal" style="--i:0">
       <div class="rp-shapes" aria-hidden="true">
-        <span class="rp-shape circle" style="width:58px;height:58px;right:46%;top:-18px;background:var(--c-orange);"></span>
+        <span class="rp-shape coil" style="width:58px;height:58px;right:46%;top:-18px;--s1:var(--c-orange);--spin:5.5s;"></span>
         <span class="rp-shape square" style="width:44px;height:44px;right:38%;bottom:-12px;background:var(--c-aqua);--rot:-16deg;animation-delay:-2.5s;"></span>
         <span class="rp-shape tri" style="right:52%;bottom:22px;animation-delay:-1s;"></span>
       </div>
@@ -148,7 +148,12 @@
             <h6 class="mb-0"><span class="h-ico violet"><i class="bi bi-graph-up"></i></span> Sales Revenue & Orders</h6>
             <span class="badge badge-creamy" id="trendChartBadge">Daily Aggregation</span>
           </div>
-          <div class="card-body p-3">
+          <div class="card-body p-3 position-relative">
+            <div class="chart-empty" id="trendEmptyState" hidden>
+              <i class="bi bi-receipt" aria-hidden="true"></i>
+              <strong id="trendEmptyTitle">No sales in this period yet</strong>
+              <span id="trendEmptyText">Completed sales from the POS or the AI assistant will appear here.</span>
+            </div>
             <p class="chart-caption">Revenue per day (৳)</p>
             <div class="chart-box" style="height: 190px;">
               <canvas id="salesTrendChart" aria-label="Daily revenue line chart" role="img"></canvas>
