@@ -40,7 +40,7 @@ async function runConfirmationTestSuite() {
   const userId = 1;
 
   // 1. Token generation format and metadata
-  const pending1 = confirmationManager.createPendingConfirmation(
+  const pending1 = await confirmationManager.createPendingConfirmation(
     shopId,
     userId,
     'deleteProduct',
@@ -56,7 +56,7 @@ async function runConfirmationTestSuite() {
   );
 
   // 2. Token retrieval for valid shop
-  const fetched = confirmationManager.getPendingConfirmation(pending1.token, shopId);
+  const fetched = await confirmationManager.getPendingConfirmation(pending1.token, shopId);
   assert(
     '2. getPendingConfirmation retrieves valid confirmation entry',
     fetched !== null && fetched.token === pending1.token && fetched.action === 'deleteProduct',
@@ -64,7 +64,7 @@ async function runConfirmationTestSuite() {
   );
 
   // 3. Multi-tenant security isolation
-  const crossTenantCheck = confirmationManager.getPendingConfirmation(pending1.token, otherShopId);
+  const crossTenantCheck = await confirmationManager.getPendingConfirmation(pending1.token, otherShopId);
   assert(
     '3. Cross-tenant access is blocked (Shop 2 cannot read Shop 1 token)',
     crossTenantCheck === null,
@@ -72,16 +72,16 @@ async function runConfirmationTestSuite() {
   );
 
   // 4. Token expiration TTL
-  const expiredPending = confirmationManager.createPendingConfirmation(
+  const expiredPending = await confirmationManager.createPendingConfirmation(
     shopId,
     userId,
     'updateStock',
     { productId: 1, quantity: 5 },
     'Expired test'
   );
-  const entry = confirmationManager._pendingConfirmations.get(expiredPending.token);
-  entry.expires_at = Date.now() - 1000; // Force expired
-  const expiredCheck = confirmationManager.getPendingConfirmation(expiredPending.token, shopId);
+  // Force expiry in the Postgres-backed store
+  await db.runAsync("UPDATE pending_confirmations SET expires_at = now() - interval '1 second' WHERE token = ?", [expiredPending.token]);
+  const expiredCheck = await confirmationManager.getPendingConfirmation(expiredPending.token, shopId);
   assert(
     '4. Expired token is purged and returns null',
     expiredCheck === null,
@@ -89,15 +89,15 @@ async function runConfirmationTestSuite() {
   );
 
   // 5. Explicit cancellation
-  const toCancel = confirmationManager.createPendingConfirmation(
+  const toCancel = await confirmationManager.createPendingConfirmation(
     shopId,
     userId,
     'deleteProduct',
     { productId: 1 },
     'To be cancelled'
   );
-  const cancelResult = confirmationManager.cancelPendingConfirmation(toCancel.token, shopId);
-  const afterCancel = confirmationManager.getPendingConfirmation(toCancel.token, shopId);
+  const cancelResult = await confirmationManager.cancelPendingConfirmation(toCancel.token, shopId);
+  const afterCancel = await confirmationManager.getPendingConfirmation(toCancel.token, shopId);
   assert(
     '5. cancelPendingConfirmation safely removes token',
     cancelResult === true && afterCancel === null,
@@ -112,7 +112,7 @@ async function runConfirmationTestSuite() {
   );
   const createdProd = await db.getAsync("SELECT * FROM products WHERE sku = 'TEST-CONF-DEL' AND shop_id = ?", [shopId]);
 
-  const delConfirmation = confirmationManager.createPendingConfirmation(
+  const delConfirmation = await confirmationManager.createPendingConfirmation(
     shopId,
     userId,
     'deleteProduct',
@@ -145,7 +145,7 @@ async function runConfirmationTestSuite() {
   );
   const stockProd = await db.getAsync("SELECT * FROM products WHERE sku = 'TEST-CONF-STOCK' AND shop_id = ?", [shopId]);
 
-  const restockConf = confirmationManager.createPendingConfirmation(
+  const restockConf = await confirmationManager.createPendingConfirmation(
     shopId,
     userId,
     'updateStock',
@@ -163,7 +163,7 @@ async function runConfirmationTestSuite() {
   );
 
   // 8. Execute confirmed updateStock (DEDUCT)
-  const deductConf = confirmationManager.createPendingConfirmation(
+  const deductConf = await confirmationManager.createPendingConfirmation(
     shopId,
     userId,
     'updateStock',
@@ -181,7 +181,7 @@ async function runConfirmationTestSuite() {
   );
 
   // 9. Negative stock guard on DEDUCT
-  const excessiveDeductConf = confirmationManager.createPendingConfirmation(
+  const excessiveDeductConf = await confirmationManager.createPendingConfirmation(
     shopId,
     userId,
     'updateStock',
@@ -201,7 +201,7 @@ async function runConfirmationTestSuite() {
   );
 
   // 10. Dedicated POST /api/agent/confirm controller endpoint
-  const testTokenApi = confirmationManager.createPendingConfirmation(
+  const testTokenApi = await confirmationManager.createPendingConfirmation(
     shopId,
     userId,
     'updateStock',
@@ -223,7 +223,7 @@ async function runConfirmationTestSuite() {
   );
 
   // 11. Dedicated POST /api/agent/confirm rejection flow
-  const testRejectApi = confirmationManager.createPendingConfirmation(
+  const testRejectApi = await confirmationManager.createPendingConfirmation(
     shopId,
     userId,
     'deleteProduct',
@@ -247,8 +247,8 @@ async function runConfirmationTestSuite() {
   // 12. List pending confirmations endpoint
   const reqList = { user: { id: userId, shop_id: shopId } };
   const resList = createMockRes();
-  confirmationManager.createPendingConfirmation(shopId, userId, 'updateStock', { productId: stockProd.id, quantity: 1 }, 'Pending 1');
-  confirmationManager.createPendingConfirmation(shopId, userId, 'updateStock', { productId: stockProd.id, quantity: 2 }, 'Pending 2');
+  await confirmationManager.createPendingConfirmation(shopId, userId, 'updateStock', { productId: stockProd.id, quantity: 1 }, 'Pending 1');
+  await confirmationManager.createPendingConfirmation(shopId, userId, 'updateStock', { productId: stockProd.id, quantity: 2 }, 'Pending 2');
   await agentController.listConfirmations(reqList, resList);
 
   assert(

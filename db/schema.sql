@@ -133,3 +133,18 @@ CREATE INDEX IF NOT EXISTS idx_sales_shop_created ON sales (shop_id, created_at)
 CREATE INDEX IF NOT EXISTS idx_sale_items_sale ON sale_items (sale_id);
 CREATE INDEX IF NOT EXISTS idx_sale_items_product ON sale_items (product_id);
 CREATE INDEX IF NOT EXISTS idx_inventory_logs_shop_created ON inventory_logs (shop_id, created_at);
+
+-- Two-phase confirmation tokens for AI-staged changes. Stored in Postgres (not process memory)
+-- so a token created on one serverless instance can be confirmed on another.
+CREATE TABLE IF NOT EXISTS pending_confirmations (
+  token       TEXT PRIMARY KEY,
+  shop_id     INTEGER NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+  user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  action      TEXT NOT NULL,
+  payload     JSONB NOT NULL DEFAULT '{}'::jsonb,
+  summary     TEXT NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at  TIMESTAMPTZ NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pending_confirmations_shop ON pending_confirmations (shop_id, expires_at);

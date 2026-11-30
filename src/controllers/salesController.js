@@ -1,4 +1,5 @@
 const { db } = require('../config/database');
+const { recordSale, StoreActionError } = require('../services/storeActions');
 
 /**
  * Record a new sale with Atomic Database Transaction
@@ -9,174 +10,28 @@ const { db } = require('../config/database');
  * 5. Rolls back completely if any product is out of stock
  */
 async function createSale(req, res) {
-  const shopId = req.user.shop_id;
-  const userId = req.user.id;
-  const { customer_name, payment_method, discount, items } = req.body;
-
-  // 1. Validation
-  if (!items || !Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({
-      success: false,
-      error: 'Cannot process sale: Cart is empty. Please add at least one product.'
-    });
-  }
-
-  const parsedDiscount = parseFloat(discount);
-  if (discount !== undefined && discount !== null && discount !== '' && (!Number.isFinite(parsedDiscount) || parsedDiscount < 0)) {
-    return res.status(400).json({
-      success: false,
-      error: 'Discount must be a non-negative amount.'
-    });
-  }
-  const discountAmount = parsedDiscount > 0 ? Math.round(parsedDiscount * 100) / 100 : 0;
-  const paymentMethod = payment_method && ['cash', 'card', 'mfs', 'bkash', 'nagad'].includes(payment_method.toLowerCase())
-    ? payment_method.toLowerCase()
-    : 'cash';
-  const customerName = (customer_name && customer_name.trim()) ? customer_name.trim() : 'Walk-in Customer';
-
-  // 2. Pre-verify all items and fetch fresh database records
-  const itemValidations = [];
-  let calculatedSubtotal = 0;
-
-  for (const item of items) {
-    const qty = parseInt(item.quantity, 10);
-    if (!item.product_id || isNaN(qty) || qty <= 0) {
-      return res.status(400).json({
-        success: false,
-        error: 'Invalid cart item: Each product must have a valid ID and quantity greater than zero.'
-      });
-    }
-
-    const product = await db.getAsync(`
-      SELECT id, name, sku, selling_price, cost_price, stock_quantity, unit
-      FROM products
-      WHERE id = ? AND shop_id = ?
-    `, [item.product_id, shopId]);
-
-    if (!product) {
-      return res.status(404).json({
-        success: false,
-        error: `Product with ID #${item.product_id} does not exist in your store catalog.`
-      });
-    }
-
-    // Strict stock check to prevent overselling
-    if (product.stock_quantity < qty) {
-      return res.status(400).json({
-        success: false,
-        error: `Insufficient stock for '${product.name}'. Requested: ${qty} ${product.unit}, Available: ${product.stock_quantity} ${product.unit}.`
-      });
-    }
-
-    const lineTotal = product.selling_price * qty;
-    calculatedSubtotal += lineTotal;
-
-    itemValidations.push({
-      product,
-      quantity: qty,
-      unitPrice: product.selling_price,
-      lineTotal
-    });
-  }
-
-  // A discount larger than the bill would record a fake discount figure in reports
-  if (discountAmount > calculatedSubtotal) {
-    return res.status(400).json({
-      success: false,
-      error: `Discount (৳${discountAmount.toFixed(2)}) cannot exceed the subtotal (৳${calculatedSubtotal.toFixed(2)}).`
-    });
-  }
-
-  const grandTotal = Math.max(0, calculatedSubtotal - discountAmount);
-  const invoiceNumber = `INV-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
-
-  // 3. Execute Atomic Database Transaction
+  const { customer_name, payment_method, discount, items } = req.body || {};
   try {
-    const { saleId, processedItems } = await db.transaction(async () => {
-
-    // Insert Sale Header
-    const saleResult = await db.runAsync(`
-      INSERT INTO sales (shop_id, invoice_number, customer_name, subtotal, discount, total_amount, payment_method, user_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `, [
-      shopId,
-      invoiceNumber,
-      customerName,
-      calculatedSubtotal,
-      discountAmount,
-      grandTotal,
-      paymentMethod,
-      userId
-    ]);
-
-    const saleId = saleResult.lastID;
-
-    // Process each line item: insert sale_item, update product stock, record inventory_log
-    const processedItems = [];
-    for (const validItem of itemValidations) {
-      const p = validItem.product;
-      const newStock = p.stock_quantity - validItem.quantity;
-
-      // a) Insert sale line item
-      await db.runAsync(`
-        INSERT INTO sale_items (sale_id, product_id, product_name, unit_price, quantity, total_price)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `, [saleId, p.id, p.name, validItem.unitPrice, validItem.quantity, validItem.lineTotal]);
-
-      // b) Atomically decrement stock
-      await db.runAsync(`
-        UPDATE products
-        SET stock_quantity = ?, updated_at = CURRENT_TIMESTAMP
-        WHERE id = ? AND shop_id = ?
-      `, [newStock, p.id, shopId]);
-
-      // c) Record immutable inventory audit log
-      await db.runAsync(`
-        INSERT INTO inventory_logs (shop_id, product_id, change_type, quantity_change, previous_stock, new_stock, reason, user_id)
-        VALUES (?, ?, 'SALE', ?, ?, ?, ?, ?)
-      `, [
-        shopId,
-        p.id,
-        -validItem.quantity,
-        p.stock_quantity,
-        newStock,
-        `Sale Invoice #${invoiceNumber}`,
-        userId
-      ]);
-
-      processedItems.push({
-        product_id: p.id,
-        product_name: p.name,
-        sku: p.sku,
-        unit_price: validItem.unitPrice,
-        quantity: validItem.quantity,
-        total_price: validItem.lineTotal,
-        remaining_stock: newStock
-      });
-    }
-
-      return { saleId, processedItems };
+    const sale = await recordSale({
+      shopId: req.user.shop_id,
+      userId: req.user.id,
+      items,
+      discount,
+      paymentMethod: payment_method,
+      customerName: customer_name
     });
 
     return res.status(201).json({
       success: true,
       message: 'Sale completed successfully and inventory stock updated.',
-      sale: {
-        id: saleId,
-        invoice_number: invoiceNumber,
-        customer_name: customerName,
-        payment_method: paymentMethod,
-        subtotal: calculatedSubtotal,
-        discount: discountAmount,
-        total_amount: grandTotal,
-        created_at: new Date().toISOString(),
-        items: processedItems
-      }
+      sale
     });
-  } catch (txError) {
-    // db.transaction() has already rolled back every write made inside it
-    console.error('[Sales Transaction Failed - Rolled Back]:', txError);
-
+  } catch (error) {
+    if (error instanceof StoreActionError) {
+      return res.status(error.status).json({ success: false, error: error.message });
+    }
+    // recordSale runs inside db.transaction(), which has already rolled back every write
+    console.error('[Sales Transaction Failed - Rolled Back]:', error);
     return res.status(500).json({
       success: false,
       error: 'Transaction failed during checkout. Database rolled back cleanly with no stock lost.'
@@ -214,12 +69,14 @@ async function getSalesHistory(req, res) {
 
     sql += ` GROUP BY s.id, u.name ORDER BY s.created_at DESC`;
 
-    if (limit) {
+    const parsedLimit = parseInt(limit, 10);
+    if (Number.isFinite(parsedLimit) && parsedLimit > 0) {
       sql += ` LIMIT ?`;
-      params.push(parseInt(limit, 10));
-      if (offset) {
+      params.push(Math.min(parsedLimit, 500));
+      const parsedOffset = parseInt(offset, 10);
+      if (Number.isFinite(parsedOffset) && parsedOffset > 0) {
         sql += ` OFFSET ?`;
-        params.push(parseInt(offset, 10));
+        params.push(parsedOffset);
       }
     }
 

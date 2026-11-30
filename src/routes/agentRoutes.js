@@ -12,8 +12,8 @@ router.post('/chat', authenticateToken, agentController.processChat);
 // Explicit Confirmation Protocol endpoints (Safety Gate - Task T-1.3)
 router.get('/confirmations', authenticateToken, agentController.listConfirmations);
 router.get('/confirm/:token', authenticateToken, agentController.getConfirmation);
-// Executing destructive mutations restricted to Store Owner (Task T-2.5 - Nazrin)
-router.post('/confirm', authenticateToken, requireOwner, agentController.confirmAction);
+// Executing staged changes: per-action role rules are enforced in confirmationManager (cashiers may confirm sales only)
+router.post('/confirm', authenticateToken, agentController.confirmAction);
 
 // Observability & AI Action Audit Trail endpoints restricted to Store Owner
 router.get('/logs', authenticateToken, requireOwner, agentController.getAgentLogs);

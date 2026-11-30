@@ -102,7 +102,7 @@ async function runChatWidgetUnitTests() {
   );
 
   // 6. Two-Phase Confirmation Token Generation & Inspection (Safety Gate)
-  const tokenRecord = confirmationManager.createPendingConfirmation(
+  const tokenRecord = await confirmationManager.createPendingConfirmation(
     shopId,
     1,
     'adjustStock',
@@ -116,7 +116,7 @@ async function runChatWidgetUnitTests() {
   );
 
   // 7. Two-Phase Confirmation Retrieval by Token
-  const retrievedConf = confirmationManager.getPendingConfirmation(tokenRecord.token, shopId);
+  const retrievedConf = await confirmationManager.getPendingConfirmation(tokenRecord.token, shopId);
   assert(
     '7. Pending confirmation retrieved by token and scoped to shop',
     retrievedConf && retrievedConf.token === tokenRecord.token && retrievedConf.action === 'adjustStock',
@@ -134,7 +134,7 @@ async function runChatWidgetUnitTests() {
   );
 
   // 9. Multi-tenant Confirmation Isolation
-  const crossShopRetrieval = confirmationManager.getPendingConfirmation(tokenRecord.token, 9999);
+  const crossShopRetrieval = await confirmationManager.getPendingConfirmation(tokenRecord.token, 9999);
   assert(
     '9. Cross-shop confirmation retrieval blocked (Multi-tenant safety)',
     crossShopRetrieval === null,

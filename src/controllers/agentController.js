@@ -2,8 +2,10 @@ const { generateContent, testGeminiConnection, GEMINI_MODEL } = require('../conf
 const { db } = require('../config/database');
 const {
   retailToolDeclarations,
+  ownerReadToolDeclarations,
   sensitiveToolDeclarations,
-  allToolDeclarations,
+  toolsForRole,
+  canUseTool,
   executeRetailTool
 } = require('../services/aiTools');
 const {
@@ -26,7 +28,6 @@ const {
  */
 const MAX_TOOL_ROUNDS = 4;
 const MAX_HISTORY_TURNS = 10;
-const SENSITIVE_TOOL_NAMES = new Set(sensitiveToolDeclarations.map(t => t.name));
 
 /** SQLite CURRENT_TIMESTAMP values are UTC without a zone marker. */
 function formatSqliteTimestamp(value) {
@@ -37,8 +38,8 @@ function formatSqliteTimestamp(value) {
   return isNaN(d) ? str : d.toLocaleString('en-GB', { timeZone: process.env.TZ || 'Asia/Dhaka' });
 }
 
-function isCashier(user) {
-  return String(user?.role || 'owner').toLowerCase() === 'cashier';
+function userRole(user) {
+  return String(user?.role || 'owner').toLowerCase();
 }
 
 function buildSystemInstruction(user, shop, now = new Date()) {
@@ -49,29 +50,34 @@ function buildSystemInstruction(user, shop, now = new Date()) {
   const today = now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
   const roleRules = role === 'cashier'
-    ? `- This user is a CASHIER. They may look up products, stock, prices, sales and receipts only.
-- Cashiers cannot delete products or adjust stock. If asked, say politely that only the store owner can do that from the Products page. Do not attempt it.`
-    : `- This user is the STORE OWNER and may request product deletions and stock adjustments (always through the confirmation tools).`;
+    ? `- This user is a CASHIER. They can look things up and record customer sales (recordSale).
+- Cashiers cannot add, edit or delete products, adjust stock, or see business profit figures. If asked, say politely that only the store owner can do that. Do not attempt it.`
+    : `- This user is the STORE OWNER and may use every tool: sales, adding/editing/deleting products, stock adjustments and the business overview.`;
 
   return `You are RetailPulse Agent, the in-store assistant for a small retail shop in Bangladesh.
 Store: "${shopName}" | Currency: ${currency} (write amounts as ৳) | Today: ${today}
 User: ${userName} (role: ${role})
 
+WHAT YOU CAN DO
+- Look up: products and prices (searchProduct, checkStock), sales totals (getSalesSummary), recent sales (getSalesHistory), receipts by invoice (getLatestReceipt), best sellers (getTopSellingProducts), low stock and reorders (getLowStockProducts), demand forecasts (getDemandForecast), and for the owner the business overview (getBusinessOverview).
+- Change data, always through a confirmation token: sell products (recordSale), add a product (addProduct), edit price/cost/name/category/unit/SKU/low-stock level (updateProduct), restock or write off stock (updateStock), delete a product (deleteProduct).
+
 HOW TO WORK
 - Answer only from tool results or the live snapshot below. Never invent products, stock counts, prices, sales or tokens.
-- For any question about stock, products, prices, sales, receipts, top sellers or reorders, call the matching tool first. You may call several tools, or call one tool again with different arguments, before answering.
+- For any question about stock, products, prices, sales, receipts, top sellers, forecasts or reorders, call the matching tool first. You may call several tools, or call one tool again with different arguments, before answering.
 - For greetings, thanks or general retail questions (markup, margin, reorder point, etc.) answer directly without tools.
 - Use the conversation history to resolve follow-ups. "it", "that one", "the first one", "same product" refer to items mentioned earlier in the conversation, so reuse their exact name or SKU in tool arguments instead of asking again.
-- If a tool returns "ambiguous" with candidates, list the candidates (name + SKU) and ask which one. Never pick one yourself for deletions or stock changes.
-- If a tool returns not found, say so and suggest checking the name or SKU.
+- If a tool returns "ambiguous" with candidates, list the candidates (name + SKU) and ask which one. Never pick one yourself for changes.
+- If a tool returns not found or an error, say so plainly and suggest the fix (check the name/SKU, lower the quantity, etc.).
 - Sales periods: "today" -> "today", "this week"/"last 7 days" -> "7days", "this month"/"last 30 days" -> "30days".
 
-CHANGES TO DATA (deleteProduct, updateStock)
+CHANGES TO DATA (recordSale, addProduct, updateProduct, updateStock, deleteProduct)
 - These tools only STAGE a change and return a confirmation token like CONF-1A2B3C4D. Nothing is changed until the user confirms.
-- To stage a change you MUST call deleteProduct or updateStock in this turn. Checking stock does not stage anything. Never write a CONF- token yourself; only quote the exact token a tool returned.
-- Customer sales are recorded on the POS page, not by deducting stock. Use DEDUCT only for damaged, expired, lost or miscounted units.
-- After staging, state exactly what will change, quote the exact token from the tool result, and tell the user to press the Confirm button or reply "confirm <token>". Never say the change is done.
-- Use actionType "RESTOCK" for adding units and "DEDUCT" for removing damaged, expired or lost units. Quantity must be a positive whole number; if it is missing, ask for it.
+- To stage a change you MUST call the tool in this turn. Looking something up does not stage anything. Never write a CONF- token yourself; only quote the exact token a tool returned.
+- "Sell", "ring up", "customer bought", "বিক্রি" -> recordSale with every item and quantity in one call. Ask for the quantity if it is missing. Payment defaults to cash and customer to walk-in unless the user says otherwise.
+- Price or detail changes -> updateProduct with only the fields that change. New items -> addProduct (name, category and selling price are required; ask for any that are missing).
+- Stock corrections -> updateStock: "RESTOCK" adds units, "DEDUCT" removes damaged, expired, lost or miscounted units. Never use DEDUCT for customer sales; use recordSale.
+- After staging, state exactly what will happen (items, quantities, totals or the changed fields), quote the exact token, and tell the user to press the Confirm button or reply "confirm <token>". Never say the change is done.
 ${roleRules}
 
 STYLE
@@ -114,15 +120,15 @@ function normalizeHistory(history) {
 const TOKEN_PATTERN = /CONF-[A-F0-9]{8}/gi;
 
 const TOKEN_CORRECTION_PROMPT = 'SYSTEM CHECK (not written by the user): your reply quotes a confirmation token, ' +
-  'but no change was staged in this turn. Tokens exist only when the deleteProduct or updateStock tool returns one. ' +
-  'If you have the product and a positive quantity, call the correct tool now and answer using only the token it returns. ' +
+  'but no change was staged in this turn. Tokens exist only when recordSale, addProduct, updateProduct, updateStock or deleteProduct returns one. ' +
+  'If you have the details, call the correct tool now and answer using only the token it returns. ' +
   'If details are missing, ask the user for them and do not mention any token.';
 
 const UNSTAGED_CHANGE_REPLY = 'I could not stage that change, so nothing is waiting for confirmation yet. ' +
-  'Please ask again with the product and quantity, for example: "deduct 5 Coca-Cola (BEV-001), damaged".';
+  'Please ask again with the product and quantity, for example: "sell 2 Coca-Cola (BEV-001)".';
 
 /** Tokens quoted in the reply that were neither returned by a tool this turn nor still pending for this shop. */
-function findFabricatedTokens(text, toolsExecuted, shopId) {
+async function findFabricatedTokens(text, toolsExecuted, shopId) {
   const quoted = (String(text || '').match(TOKEN_PATTERN) || []).map(t => t.toUpperCase());
   if (quoted.length === 0) return [];
   const real = new Set(
@@ -131,7 +137,13 @@ function findFabricatedTokens(text, toolsExecuted, shopId) {
       .filter(Boolean)
       .map(t => String(t).toUpperCase())
   );
-  return [...new Set(quoted.filter(t => !real.has(t) && !getPendingConfirmation(t, shopId)))];
+  const fabricated = [];
+  for (const token of new Set(quoted)) {
+    if (real.has(token)) continue;
+    if (await getPendingConfirmation(token, shopId)) continue;
+    fabricated.push(token);
+  }
+  return fabricated;
 }
 
 /** Join every visible text part of a candidate (skips thought parts). */
@@ -146,11 +158,11 @@ function extractCandidateText(candidate) {
 
 /** Execute one model-requested tool call without ever throwing. */
 async function runToolCall(name, args, shopId, user) {
-  if (SENSITIVE_TOOL_NAMES.has(name) && isCashier(user)) {
+  if (!canUseTool(name, userRole(user))) {
     return {
       success: false,
       requires_confirmation: false,
-      error: 'Permission denied: only the store owner can delete products or adjust stock.'
+      error: 'Permission denied: only the store owner can do that.'
     };
   }
   try {
@@ -190,7 +202,7 @@ async function getAgentStatus(req, res) {
         'Two-Phase Explicit Confirmation Safety Gate (FR 13 & FR 14)',
         'Audit Trail & Observability Logging (Task T-1.4)'
       ],
-      tools: retailToolDeclarations.map(t => ({
+      tools: [...retailToolDeclarations, ...ownerReadToolDeclarations].map(t => ({
         name: t.name,
         description: t.description
       })),
@@ -426,6 +438,31 @@ function formatToolResultToHumanReadable(toolName, result) {
     return `📦 **${result.name}** (${result.sku})\n• Current Stock: **${result.stock_quantity} ${result.unit || ''}**\n• Price: **${result.selling_price}**\n• Status: **${(result.status || 'IN_STOCK').replace(/_/g, ' ')}**`;
   }
 
+  if (toolName === 'getSalesHistory') {
+    if (!result.sales || result.sales.length === 0) return 'No sales found for that period.';
+    const lines = result.sales.map(s =>
+      `• **${s.invoice_number}** — ${s.customer}, ${s.units} item(s), **${s.total}** (${s.payment}) · ${formatSqliteTimestamp(s.created_at)}`
+    );
+    return `🧾 **Recent sales (${result.count}):**\n\n${lines.join('\n')}`;
+  }
+
+  if (toolName === 'getBusinessOverview') {
+    const t = result.today || {};
+    const inv = result.inventory || {};
+    return `📈 **Business overview**\n` +
+      `• Today: **${t.revenue}** from ${t.orders} order(s)\n` +
+      `• All time: **${result.all_time && result.all_time.revenue}** from ${result.all_time && result.all_time.orders} order(s)\n` +
+      `• Stock: ${inv.units} units in ${inv.products} products — cost **${inv.value_at_cost}**, retail **${inv.value_at_retail}**, potential profit **${inv.potential_profit}**\n` +
+      `• Alerts: ${inv.low_stock_items} low, ${inv.out_of_stock_items} out of stock`;
+  }
+
+  if (toolName === 'getDemandForecast') {
+    if (!result.found) return `Product not found in store inventory.`;
+    return `🔮 **${result.name}** — expected to sell about **${result.predicted_units}** in the next ${result.horizon_days} days. ` +
+      `Current stock: **${result.current_stock}**. ` +
+      (result.covers_demand ? 'Stock covers the forecast.' : `Suggested reorder: **${result.suggested_reorder}**.`);
+  }
+
   return `I ran the store tool **${toolName}** on live database records successfully.`;
 }
 
@@ -462,7 +499,7 @@ async function processChat(req, res) {
     const cancelMatch = trimmedMessage.match(/(?:cancel|reject|abort|no)\s+(CONF-[A-F0-9]{8})/i);
     if (cancelMatch) {
       const token = cancelMatch[1].toUpperCase();
-      const cancelled = cancelPendingConfirmation(token, shopId);
+      const cancelled = await cancelPendingConfirmation(token, shopId);
       if (cancelled) {
         await updateConfirmationStatus(token, 'CANCELLED');
       }
@@ -500,21 +537,9 @@ async function processChat(req, res) {
     if (confirmMatch && (trimmedMessage.toLowerCase().includes('confirm') || trimmedMessage.toLowerCase().includes('approve') || trimmedMessage.toUpperCase().startsWith('CONF-'))) {
       const token = confirmMatch[1].toUpperCase();
 
-      // Same rule as POST /api/agent/confirm (owner only) — typing the token must not bypass RBAC.
-      if (isCashier(user)) {
-        const deniedText = 'Only the store owner can confirm product deletions or stock adjustments.';
-        return res.json({
-          success: false,
-          message: deniedText,
-          status: 'FORBIDDEN',
-          error: deniedText,
-          conversation_history: withTurn(deniedText),
-          timestamp: new Date().toISOString()
-        });
-      }
-
       try {
-        const executionResult = await executeConfirmedAction(token, shopId, user.id);
+        // Role rules are enforced per action inside executeConfirmedAction (same as POST /api/agent/confirm)
+        const executionResult = await executeConfirmedAction(token, shopId, user.id, userRole(user));
         await updateConfirmationStatus(token, 'CONFIRMED');
 
         const replyText = `[Action Confirmed & Executed] ✅ ${executionResult.result}`;
@@ -571,7 +596,7 @@ async function processChat(req, res) {
       `\n\nLIVE STORE SNAPSHOT: ${catalogSummary?.total_products || 0} catalog items, ${catalogSummary?.total_units || 0} units on hand, ${catalogSummary?.low_stock_items || 0} items at or below their low-stock threshold.`;
 
     // Cashiers are never offered the mutation tools
-    const toolDeclarations = isCashier(user) ? retailToolDeclarations : allToolDeclarations;
+    const toolDeclarations = toolsForRole(userRole(user));
 
     // Gemini contents: prior turns + current user message
     const contents = priorTurns.map(t => ({ role: t.role, parts: [{ text: t.text }] }));
@@ -602,11 +627,11 @@ async function processChat(req, res) {
 
         if (calls.length === 0 || isLastRound) {
           const text = extractCandidateText(candidate);
-          const fabricated = findFabricatedTokens(text, toolsExecuted, shopId);
+          const fabricated = await findFabricatedTokens(text, toolsExecuted, shopId);
 
           // The model sometimes "stages" a change in prose (inventing a CONF- token) without
           // calling the tool. Give it one corrective round to actually call the tool.
-          if (fabricated.length > 0 && !tokenCorrectionUsed && !isLastRound && !isCashier(user)) {
+          if (fabricated.length > 0 && !tokenCorrectionUsed && !isLastRound) {
             tokenCorrectionUsed = true;
             contents.push(candidate.content);
             contents.push({ role: 'user', parts: [{ text: TOKEN_CORRECTION_PROMPT }] });
@@ -737,7 +762,7 @@ async function confirmAction(req, res) {
 
     // Check if client wishes to cancel/reject
     if (confirm === false || confirm === 'false' || confirm === 'reject' || confirm === 'cancel') {
-      const cancelled = cancelPendingConfirmation(cleanToken, shopId);
+      const cancelled = await cancelPendingConfirmation(cleanToken, shopId);
       if (!cancelled) {
         return res.status(404).json({
           success: false,
@@ -754,7 +779,7 @@ async function confirmAction(req, res) {
     }
 
     // Execute confirmed action inside atomic transaction
-    const result = await executeConfirmedAction(cleanToken, shopId, userId);
+    const result = await executeConfirmedAction(cleanToken, shopId, userId, userRole(req.user));
     await updateConfirmationStatus(cleanToken, 'CONFIRMED');
 
     return res.json({
@@ -764,7 +789,7 @@ async function confirmAction(req, res) {
       result
     });
   } catch (error) {
-    return res.status(400).json({
+    return res.status(error.status || 400).json({
       success: false,
       error: error.message
     });
@@ -778,7 +803,7 @@ async function confirmAction(req, res) {
 async function listConfirmations(req, res) {
   try {
     const shopId = req.user.shop_id;
-    const pendingList = listPendingConfirmations(shopId);
+    const pendingList = await listPendingConfirmations(shopId);
 
     res.json({
       success: true,
@@ -803,7 +828,7 @@ async function getConfirmation(req, res) {
     const shopId = req.user.shop_id;
     const { token } = req.params;
 
-    const pending = getPendingConfirmation(token, shopId);
+    const pending = await getPendingConfirmation(token, shopId);
     if (!pending) {
       return res.status(404).json({
         success: false,

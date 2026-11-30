@@ -68,17 +68,18 @@
               <div class="fw-bold mb-1" style="font-size: 0.82rem; color: var(--rp-primary);">
                 👋 Hello! I am RetailPulse AI
               </div>
-              I can check live inventory, query stock deficits, aggregate sales totals, and execute safe store mutations. Speak or type your request!
+              I can sell items, add or edit products, restock, check stock and sales, find receipts and forecast demand. Every change waits for your Confirm. Speak or type!
             </div>
           </div>
         </div>
 
         <!-- Quick Chips -->
         <div class="rp-quick-chips">
+          <button class="rp-chip-btn" data-query="Sell 1 Coca-Cola (500ml), cash">🛒 Sell an item</button>
           <button class="rp-chip-btn" data-query="Check current low stock items">⚠️ Low Stock</button>
           <button class="rp-chip-btn" data-query="Give me today's sales summary">📊 Today's Sales</button>
           <button class="rp-chip-btn" data-query="Show me the last sales receipt">📄 Last Receipt</button>
-          <button class="rp-chip-btn" data-query="Search for beverages in stock">🥤 Beverages</button>
+          <button class="rp-chip-btn" data-query="Show the last 5 sales">🧾 Recent sales</button>
           <button class="rp-chip-btn" data-query="What are the top 3 selling products?">🏆 Top Sellers</button>
         </div>
 
