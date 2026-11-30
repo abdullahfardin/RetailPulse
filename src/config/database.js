@@ -43,6 +43,21 @@ function localDate(expr) {
 const LOCAL_TODAY = localDate('now()');
 
 /**
+ * Today's calendar date in the shop's timezone as "YYYY-MM-DD".
+ * Never use the server clock for business dates: Vercel runs in UTC, the shop in Asia/Dhaka.
+ */
+function shopTodayKey(now = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: SHOP_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(now);
+}
+
+/** Today's shop-local calendar date as a Date at 00:00 UTC (do arithmetic with setUTCDate/getUTCDay). */
+function shopToday(now = new Date()) {
+  return new Date(`${shopTodayKey(now)}T00:00:00Z`);
+}
+
+/**
  * Keep full certificate verification explicit: pg currently treats sslmode=require as
  * verify-full but will switch to weaker libpq semantics in its next major version.
  */
@@ -224,7 +239,7 @@ let initPromise = null;
 async function initDatabase() {
   if (!initPromise) {
     initPromise = (async () => {
-      const exists = await db.getAsync("SELECT to_regclass('public.ai_action_logs') AS t");
+      const exists = await db.getAsync("SELECT to_regclass('public.pending_confirmations') AS t");
       if (!exists || !exists.t) {
         await applySchemaAndSeed();
       } else {
@@ -296,5 +311,7 @@ module.exports = {
   applySchemaAndSeed,
   localDate,
   LOCAL_TODAY,
-  SHOP_TIMEZONE
+  SHOP_TIMEZONE,
+  shopTodayKey,
+  shopToday
 };

@@ -151,10 +151,30 @@ async function loadSalesTrend(days = 7) {
     if (res.success && res.trend) {
       const t = res.trend;
       renderTrendChart(t.labels, t.revenue, t.orders);
+
+      const totalRevenue = t.revenue.reduce((sum, v) => sum + (Number(v) || 0), 0);
+      const totalOrders = t.orders.reduce((sum, v) => sum + (Number(v) || 0), 0);
+      document.getElementById('trendChartBadge').textContent =
+        `${days} days · BDT ${totalRevenue.toLocaleString(undefined, { maximumFractionDigits: 2 })} · ${totalOrders} order${totalOrders === 1 ? '' : 's'}`;
+      setTrendEmptyState(totalOrders === 0, days);
     }
   } catch (err) {
     console.error('Failed to load sales trend:', err);
+    setTrendEmptyState(true, days, err.message || 'Could not load the sales trend.');
   }
+}
+
+// A flat zero line looks like a broken chart; say plainly when there is nothing to plot
+function setTrendEmptyState(isEmpty, days, errorMessage = null) {
+  const box = document.getElementById('trendEmptyState');
+  if (!box) return;
+  box.hidden = !isEmpty;
+  box.classList.toggle('is-error', Boolean(errorMessage));
+  document.getElementById('trendEmptyTitle').textContent = errorMessage
+    ? 'Sales trend unavailable'
+    : `No sales in the last ${days} days`;
+  document.getElementById('trendEmptyText').textContent = errorMessage
+    || 'Completed sales from the POS or the AI assistant will appear here.';
 }
 
 function renderTrendChart(labels, revenue, orders) {

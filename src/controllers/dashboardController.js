@@ -1,4 +1,4 @@
-const { db, localDate, LOCAL_TODAY } = require('../config/database');
+const { db, localDate, LOCAL_TODAY, SHOP_TIMEZONE } = require('../config/database');
 
 /**
  * Get Key Performance Indicators (KPIs) for the store dashboard
@@ -73,42 +73,25 @@ async function getSalesTrend(req, res) {
     const shopId = req.user.shop_id;
     const days = Math.min(Math.max(parseInt(req.query.days, 10) || 7, 1), 365);
 
+    // Build the calendar in Postgres on shop-local dates so day buckets and labels always match
+    // (the server clock is UTC on Vercel; the shop runs on Asia/Dhaka time).
     const rows = await db.allAsync(`
-      SELECT
-        to_char(${localDate('created_at')}, 'YYYY-MM-DD') as sale_date,
-        COUNT(id) as order_count,
-        COALESCE(SUM(total_amount), 0) as daily_revenue
-      FROM sales
-      WHERE shop_id = ? AND ${localDate('created_at')} >= ${LOCAL_TODAY} - ?::int
-      GROUP BY 1
-      ORDER BY sale_date ASC
-    `, [shopId, days - 1]);
+      WITH days AS (
+        SELECT generate_series(${LOCAL_TODAY} - (?::int - 1), ${LOCAL_TODAY}, interval '1 day')::date AS d
+      )
+      SELECT to_char(days.d, 'YYYY-MM-DD') AS sale_date,
+             to_char(days.d, 'Mon FMDD') AS label,
+             COUNT(s.id) AS order_count,
+             COALESCE(SUM(s.total_amount), 0) AS daily_revenue
+      FROM days
+      LEFT JOIN sales s ON s.shop_id = ? AND ${localDate('s.created_at')} = days.d
+      GROUP BY days.d
+      ORDER BY days.d
+    `, [days, shopId]);
 
-    // If fewer than 7 days recorded, format clean labels for charting
-    const labels = [];
-    const revenueData = [];
-    const orderData = [];
-
-    // Build timeline for the last `days` days
-    const dateMap = {};
-    rows.forEach(r => { dateMap[r.sale_date] = r; });
-
-    for (let i = days - 1; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      // Local calendar date (toISOString() would give the UTC date and misalign buckets)
-      const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const displayLabel = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-
-      labels.push(displayLabel);
-      if (dateMap[dateStr]) {
-        revenueData.push(dateMap[dateStr].daily_revenue);
-        orderData.push(dateMap[dateStr].order_count);
-      } else {
-        revenueData.push(0);
-        orderData.push(0);
-      }
-    }
+    const labels = rows.map(r => r.label);
+    const revenueData = rows.map(r => r.daily_revenue);
+    const orderData = rows.map(r => r.order_count);
 
     return res.json({
       success: true,
@@ -269,15 +252,24 @@ async function exportReportCsv(req, res) {
       ORDER BY name ASC
     `, [shopId]);
 
-    let csv = `Shop Name: "${shop ? shop.name : 'Pulse Mart'}"\n`;
-    csv += `Export Date: ${new Date().toLocaleString()}\n\n`;
+    // Quote every text cell and neutralise leading = + - @ so Excel never runs a cell as a formula
+    const cell = value => {
+      let text = value === null || value === undefined ? '' : String(value);
+      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    const exportDate = new Date().toLocaleString('en-GB', { timeZone: SHOP_TIMEZONE });
+
+    let csv = '\uFEFF'; // UTF-8 BOM so Excel shows Bangla product names correctly
+    csv += `Shop Name,${cell(shop ? shop.name : 'Pulse Mart')}\n`;
+    csv += `Export Date,${cell(exportDate)}\n\n`;
     csv += `SKU,Product Name,Category,Cost Price (BDT),Selling Price (BDT),Current Stock,Min Threshold,Unit\n`;
 
     products.forEach(p => {
-      csv += `"${p.sku}","${p.name.replace(/"/g, '""')}","${p.category}",${p.cost_price},${p.selling_price},${p.stock_quantity},${p.min_stock_threshold},"${p.unit}"\n`;
+      csv += [cell(p.sku), cell(p.name), cell(p.category), p.cost_price, p.selling_price, p.stock_quantity, p.min_stock_threshold, cell(p.unit)].join(',') + '\n';
     });
 
-    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename=RetailPulse_Report_${Date.now()}.csv`);
     return res.status(200).send(csv);
   } catch (error) {

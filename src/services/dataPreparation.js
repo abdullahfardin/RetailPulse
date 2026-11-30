@@ -1,13 +1,14 @@
-const { db, localDate } = require('../config/database');
+const { db, localDate, shopToday } = require('../config/database');
 
 /**
- * Format Date to YYYY-MM-DD in local time
+ * Format a calendar date (a Date at 00:00 UTC, or a "YYYY-MM-DD" string) as YYYY-MM-DD.
+ * Calendar dates are kept in UTC so the result never depends on the server's timezone.
  */
 function formatDate(date) {
   const d = new Date(date);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
+  const year = d.getUTCFullYear();
+  const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 }
 
@@ -18,15 +19,15 @@ const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frid
  */
 function generateContinuousDateRange(daysBack = 30) {
   const dates = [];
-  const today = new Date();
+  const today = shopToday(); // shop-local "today", matching the SQL localDate() buckets
 
   for (let i = daysBack - 1; i >= 0; i--) {
     const d = new Date(today);
-    d.setDate(d.getDate() - i);
+    d.setUTCDate(d.getUTCDate() - i);
     dates.push({
       dateStr: formatDate(d),
-      dayOfWeek: DAY_NAMES[d.getDay()],
-      dayIndex: d.getDay()
+      dayOfWeek: DAY_NAMES[d.getUTCDay()],
+      dayIndex: d.getUTCDay()
     });
   }
 
@@ -203,6 +204,7 @@ function sanitizeTimeSeries(rawSeries) {
 
 module.exports = {
   formatDate,
+  shopToday,
   generateContinuousDateRange,
   getProductDailyTimeSeries,
   getCategoryAggregatedTimeSeries,

@@ -1,5 +1,5 @@
 const { db } = require('../config/database');
-const { getProductDailyTimeSeries, formatDate } = require('./dataPreparation');
+const { getProductDailyTimeSeries, formatDate, shopToday } = require('./dataPreparation');
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -20,16 +20,16 @@ function predictMovingAverage(series, windowSize = 7, horizonDays = 7) {
   const dailyAverage = Number((totalInWindow / effectiveWindow).toFixed(2));
 
   // Project future days
-  const today = new Date();
+  const today = shopToday();
   const dailyProjections = [];
 
   for (let h = 1; h <= horizonDays; h++) {
     const futureDate = new Date(today);
-    futureDate.setDate(futureDate.getDate() + h);
+    futureDate.setUTCDate(futureDate.getUTCDate() + h);
     dailyProjections.push({
       horizon_step: h,
       date: formatDate(futureDate),
-      day_of_week: DAY_NAMES[futureDate.getDay()],
+      day_of_week: DAY_NAMES[futureDate.getUTCDay()],
       predicted_units: dailyAverage
     });
   }
@@ -64,8 +64,8 @@ function predictSeasonalNaive(series, horizonDays = 7) {
   }
 
   for (const item of series) {
-    const d = new Date(item.date);
-    const dayIdx = d.getDay();
+    const d = new Date(item.date); // "YYYY-MM-DD" parses as 00:00 UTC
+    const dayIdx = d.getUTCDay();
     dayOfWeekSales.get(dayIdx).push(Number(item.quantity_sold) || 0);
   }
 
@@ -83,14 +83,14 @@ function predictSeasonalNaive(series, horizonDays = 7) {
     }
   }
 
-  const today = new Date();
+  const today = shopToday();
   const dailyProjections = [];
   let totalDemand = 0;
 
   for (let h = 1; h <= horizonDays; h++) {
     const futureDate = new Date(today);
-    futureDate.setDate(futureDate.getDate() + h);
-    const dayIdx = futureDate.getDay();
+    futureDate.setUTCDate(futureDate.getUTCDate() + h);
+    const dayIdx = futureDate.getUTCDay();
     const predictedQty = Number((seasonalWeekdayMap.get(dayIdx) || 0).toFixed(2));
 
     totalDemand += predictedQty;
@@ -243,7 +243,7 @@ async function generateProductForecast(shopId, productId, options = {}) {
       current_stock: product.current_stock,
       unit: product.unit
     },
-    forecast_date: formatDate(new Date()),
+    forecast_date: formatDate(shopToday()),
     horizon_days: horizonDays,
     model_name: modelChosen,
     model_used: modelChosen,
