@@ -6,42 +6,6 @@ const { JWT_SECRET } = require('../middleware/auth');
 // Email validation helper regex
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-// Brute-force protection: lock an email out of login after repeated wrong passwords
-const MAX_FAILED_LOGINS = 3;
-const LOGIN_LOCK_MS = 2 * 60 * 1000;
-const failedLogins = new Map(); // email -> { count, lockedUntil }
-
-function getLockRemainingMs(email) {
-  const entry = failedLogins.get(email);
-  if (!entry || !entry.lockedUntil) return 0;
-  const remaining = entry.lockedUntil - Date.now();
-  if (remaining <= 0) {
-    failedLogins.delete(email);
-    return 0;
-  }
-  return remaining;
-}
-
-function recordFailedLogin(email) {
-  const entry = failedLogins.get(email) || { count: 0, lockedUntil: 0 };
-  entry.count += 1;
-  if (entry.count >= MAX_FAILED_LOGINS) {
-    entry.lockedUntil = Date.now() + LOGIN_LOCK_MS;
-  }
-  failedLogins.set(email, entry);
-  return entry;
-}
-
-function lockedResponse(res, remainingMs) {
-  const seconds = Math.ceil(remainingMs / 1000);
-  res.set('Retry-After', String(seconds));
-  return res.status(429).json({
-    success: false,
-    error: `Too many failed login attempts. Try again in ${seconds} seconds.`,
-    retry_after: seconds
-  });
-}
-
 /**
  * Register a new shop owner and shop profile
  * Validates inputs, hashes password, saves to DB, returns JWT token
@@ -144,13 +108,7 @@ async function login(req, res) {
 
     const cleanEmail = email.trim().toLowerCase();
 
-    // 2. Refuse while this email is locked out
-    const lockRemaining = getLockRemainingMs(cleanEmail);
-    if (lockRemaining > 0) {
-      return lockedResponse(res, lockRemaining);
-    }
-
-    // 3. Query user from database
+    // 2. Query user from database
     const user = await db.getAsync(`
       SELECT u.id, u.shop_id, u.name, u.email, u.password_hash, u.role,
              s.name as shop_name, s.currency, s.address, s.phone
@@ -160,23 +118,16 @@ async function login(req, res) {
     `, [cleanEmail]);
 
     if (!user) {
-      const entry = recordFailedLogin(cleanEmail);
-      if (entry.lockedUntil) return lockedResponse(res, LOGIN_LOCK_MS);
       return res.status(401).json({ success: false, error: 'Invalid email or password.' });
     }
 
-    // 4. Compare password with stored bcrypt hash
+    // 3. Compare password with stored bcrypt hash
     const isMatch = await bcrypt.compare(password, user.password_hash);
     if (!isMatch) {
-      const entry = recordFailedLogin(cleanEmail);
-      if (entry.lockedUntil) return lockedResponse(res, LOGIN_LOCK_MS);
       return res.status(401).json({ success: false, error: 'Invalid email or password.' });
     }
 
-    // 5. Successful login clears the failure counter
-    failedLogins.delete(cleanEmail);
-
-    // 6. Generate JWT Token
+    // 4. Generate JWT Token
     const tokenPayload = {
       id: user.id,
       name: user.name,
@@ -330,7 +281,6 @@ async function listShopUsers(req, res) {
 }
 
 module.exports = {
-  _failedLogins: failedLogins, // exposed for tests
   register,
   login,
   getMe,
